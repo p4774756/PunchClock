@@ -93,9 +93,16 @@ public class HomeRoutesTest {
         assertFalse(html.contains("打卡"));
         assertTrue("底部狀態列", html.contains("class=\"mer-foot\""));
         assertFalse("2D 平面照片詳情頁已移除", html.contains("data-mer-detail-view") || html.contains("data-mer-pager") || html.contains("data-mer-img"));
-        assertTrue("右上角改為清單／3D 切換", html.contains("data-mer-list-toggle") && !html.contains("data-mer-2d-toggle"));
+        assertFalse("右上角清單／3D 切換已移除", html.contains("data-mer-list-toggle") || html.contains("data-mer-3d-toggle") || html.contains("data-mer-2d-toggle"));
         // 「依經絡」「依部位」合併成單一「穴位」分頁：上方兩分頁（穴位／經絡規則），篩選列左邊放依經絡／依部位切換鍵
-        assertTrue("穴位分頁", html.contains("data-mer-mode=\"points\" aria-selected=\"true\">穴位</button>"));
+        // 預設直接進 3D：上方分頁簡化為 3D／經絡規則／養生功法
+        assertTrue("預設 3D", html.contains("data-mer-shell data-mode=\"3d\""));
+        assertTrue("3D 分頁", html.contains("data-mer-3d-open aria-selected=\"true\">3D</button>"));
+        assertFalse("穴位清單分頁已移除", html.contains("data-mer-mode=\"points\""));
+        assertTrue("3D 搜尋框", html.contains("data-mer-3d-search "));
+        assertTrue("回到頂部按鈕", html.contains("data-mer-to-top"));
+        assertTrue("服裝面板", html.contains("data-mer-3d-outfit-panel"));
+        assertFalse("不再有回清單", html.contains("回清單"));
         assertFalse(html.contains("data-mer-mode=\"region\""));
         assertTrue("單排篩選列的切換鍵", html.contains("data-mer-filter-toggle"));
         assertTrue(html.contains("<b>[1-3]</b> 分頁"));
@@ -124,7 +131,7 @@ public class HomeRoutesTest {
         assertTrue(sw.headers().firstValue("content-type").orElse("").contains("javascript"));
         assertFalse(sw.body().contains("{{"));
         assertTrue(sw.body().contains("/meridian-data/acupoints.json"));
-        assertTrue("快取升版", sw.body().contains("meridian-v63-"));
+        assertTrue("快取升版", sw.body().contains("meridian-v64-"));
 
         for (String icon : new String[] {"/meridian-icon-192.png", "/meridian-icon-512.png",
                 "/meridian-icon-maskable-512.png", "/meridian-apple-touch-icon.png"}) {
@@ -161,7 +168,7 @@ public class HomeRoutesTest {
         }
 
         // 公開 3D 經絡模型（v17）與 165/165 穴位座標
-        assertTrue("2D／3D 切換鈕", html.contains("data-mer-3d-toggle"));
+        assertTrue("3D 分頁", html.contains("data-mer-3d-open"));
         assertTrue("3D 檢視區", html.contains("data-mer-3d-view"));
         HttpResponse<String> coords3d = get("/meridian-data/acupoints-3d.json");
         assertEquals(200, coords3d.statusCode());

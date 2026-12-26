@@ -177,8 +177,8 @@ test('#1813 版面：整頁固定高度、狀態列與上一個／下一個常�
   assert.match(js, /preferredView/);
   assert.match(js, /getAttribute\('data-file'\) === file/, '同一張圖不碰 img.src');
   assert.match(js, /history\.replaceState/, '上一個／下一個不新增瀏覽紀錄');
-  assert.doesNotMatch(js, /scrollTo\(/, '換穴位不強制捲動');
-  assert.match(read('meridian-sw.js'), /meridian-v63-/);
+  assert.doesNotMatch(js, /win\.scrollTo\(|window\.scrollTo\(/, '換穴位不強制捲動');
+  assert.match(read('meridian-sw.js'), /meridian-v64-/);
 });
 
 test('#1815 方向箭頭稀疏：依累計距離分配，每條最多 4 個，短線段不放', async () => {
@@ -213,7 +213,7 @@ test('#1845 流光改純光點：不畫粗黃線／dash 流光線，光點帶光
   assert.match(css, /\.mer-line \{[^}]*stroke-opacity: 0\.55/, '參考線半透明');
   assert.match(css, /\.mer-arrow \{ display: none;/);
   assert.match(css, /prefers-reduced-motion: reduce\)[\s\S]*?\.mer-fh, \.mer-fl \{ display: none; \}[\s\S]*?\.mer-arrow \{ display: inline; \}/);
-  assert.match(read('meridian-sw.js'), /meridian-v63-/);
+  assert.match(read('meridian-sw.js'), /meridian-v64-/);
 });
 
 test('#1817 流動光點只畫在有路線的地方：奇穴不連線、不畫光點；循行順序由起點到終點', async () => {
@@ -259,7 +259,7 @@ test('依部位點進穴位詳情：左欄快捷清單列該部位（胸部（5 
   assert.deepEqual(g3.points.map((p) => p.code), q.map((p) => p.code));
   // 程式確實改用 siblingGroup
   assert.match(read('js/meridian-pwa.js'), /siblingGroup\(state\.data, \{ mode: state\.mode, key: state\.key/);
-  assert.match(read('meridian-sw.js'), /meridian-v63-/);
+  assert.match(read('meridian-sw.js'), /meridian-v64-/);
 });
 
 test('詳情頁下拉選單：經絡／部位兩組選項，預設對齊目前的經絡或部位，全部／深連結對齊目前穴位所屬經絡', async () => {
@@ -308,7 +308,7 @@ test('依部位只顯示該部位穴位：不畫經絡線與流光、隱藏「�
   assert.match(js, /if \(!regionOnly\) \{\s*for \(const chain of route\.paths\)/, '依部位不畫經絡線與流光');
   assert.match(js, /if \(regionOnly\) \{[^]*?grp\.points[^]*?\} else \{\s*for \(const d of route\.dots\)/, '依部位只畫部位清單穴位，其他情況畫經絡穴位');
   assert.match(read('css/meridian-pwa.css'), /\.mer-route-btn\[hidden\] \{ display: none; \}/);
-  assert.match(read('meridian-sw.js'), /meridian-v63-/);
+  assert.match(read('meridian-sw.js'), /meridian-v64-/);
 });
 
 test('#1837 肘關節與頭頸背面特寫：依部位時預設用該部位特寫，仍保留全身圖標點', async () => {
@@ -353,7 +353,7 @@ test('#1839 依部位順序照講義、背部由上而下、新特寫與預設�
   assert.equal(names('knee'), '犢鼻 陽陵泉 委中 陰陵泉 曲泉 陰谷');
   assert.equal(names('ankle'), '解谿 丘墟 崑崙 中封 商丘 太谿');
   const sw = read('meridian-sw.js');
-  assert.match(sw, /meridian-v63-/);
+  assert.match(sw, /meridian-v64-/);
   for (const v of ['chest-front', 'abdomen-front', 'upper-back', 'shoulder-side', 'knee-front', 'knee-back']) {
     assert.ok(data.views.some((x) => x.id === v && x.file === 'figure-' + v + '.jpg'), v);
     assert.ok(!sw.includes("'" + v + "'"), 'SW 不再預存 ' + v);
@@ -510,7 +510,7 @@ test('#1841 背部特寫補齊小腸經肩胛骨穴位：臑俞、肩貞、天�
   assert.ok(ub('SI10')[0].y < ub('SI9')[0].y && Math.abs(ub('SI10')[0].x - ub('SI9')[0].x) < 0.01);
   assert.ok(ub('SI14')[0].x < ub('BL11')[0].x, '旁開 3 寸比膀胱經第一線更外');
   const sw = read('meridian-sw.js');
-  assert.match(sw, /meridian-v63-/);
+  assert.match(sw, /meridian-v64-/);
 });
 
 
@@ -522,11 +522,13 @@ test('舊分頁已移除：舊網址 #/ziwu、#/ziwu/GB 會改回穴位清單，
   for (const h of ['#/LI4', '', '#/', '#/rules', '#/nerves', '#/ziwux']) assert.equal(mod.isLegacyZiwuHash(h), false, h);
   assert.equal(mod.parseZiwuHash, undefined);
   const js = read('js/meridian-pwa.js');
-  assert.match(js, /if \(isLegacyZiwuHash\(win\.location\.hash\) \|\| isLegacyNervesHash\(win\.location\.hash\)\) \{\s*win\.history\.replaceState\(null, '', win\.location\.pathname \+ win\.location\.search\);/);
+  // 清單頁移除後，舊網址 #/ziwu、#/nerves 與其他未知網址一樣直接開預設的 3D，並清掉網址
+  assert.match(js, /const h = parseHash\(win\.location\.hash\);\s*if \(h\) \{\s*win\.history\.replaceState\(null, '', win\.location\.pathname \+ win\.location\.search\);/);
+  assert.match(js, /view3d\.hidden = false;\s*setMode\('3d'\);\s*enter3d\(null\);/);
   for (const t of [read('meridian.html'), js, read('css/meridian-pwa.css')]) {
     assert.doesNotMatch(t, /子午流注|十二時辰|data-mer-ziwu|data-z-|mer-z-|fromZiwu/);
   }
-  assert.match(read('meridian-sw.js'), /meridian-v63-/);
+  assert.match(read('meridian-sw.js'), /meridian-v64-/);
 });
 
 test('流光：pointAlong 沿線取位置', async () => {
@@ -623,7 +625,7 @@ test('走向改講義寫法「X走Y」：十二經對應正確，詳情頁的走
   assert.match(read('js/meridian-pwa.js'), /dirEl\.textContent = dir;/);
   const css = read('css/meridian-pwa.css');
   assert.match(css, /\.mer-dir-tag \{[^}]*border: 2px solid var\(--m-yellow\)/);
-  assert.match(read('meridian-sw.js'), /meridian-v63-/);
+  assert.match(read('meridian-sw.js'), /meridian-v64-/);
 });
 
 
@@ -786,7 +788,7 @@ test('#1863 經絡規則頁：清單上方有入口按鈕，五個段落齊全�
   assert.doesNotMatch(html, /打卡/);
   const js = read('js/meridian-pwa.js');
   assert.match(js, /if \(isRulesHash\(win\.location\.hash\)\)/);
-  assert.match(js, /function openMeridianList\(id\)[\s\S]*?state\.mode = 'meridian';\s*state\.key = id;/);
+  assert.match(js, /function openMeridianList\(id\)[\s\S]*?win\.location\.hash = '#\/3d\/m\/' \+ encodeURIComponent\(id\);/, '規則頁點經絡名稱改在 3D 顯示該經絡');
   assert.match(js, /win\.location\.hash = '#\/rules'/);
   const css = read('css/meridian-pwa.css');
   assert.match(css, /\.mer-mode \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
@@ -795,7 +797,7 @@ test('#1863 經絡規則頁：清單上方有入口按鈕，五個段落齊全�
 
 test('經絡規則頁：第五段改為「手指量寸法（同身寸）」，四種量法各用真人手照片（webp）加黃色量尺線 SVG，照片放自家靜態資源並預先快取，離線可用', () => {
   const html = read('meridian.html');
-  const sec = html.slice(html.indexOf('五、手指量寸法（同身寸）'), html.indexOf('<p class="mer-r-note">'));
+  const sec = html.slice(html.indexOf('五、手指量寸法（同身寸）'), html.indexOf('data-mer-baduanjin-view'));
   assert.ok(sec.length > 0);
   for (const t of ['拇指同身寸', '中指同身寸', '二指寸', '三指寸（橫指同身寸）', '食指前兩節（輔助量法）', '一夫法（橫指同身寸）']) assert.ok(sec.includes('<h3 class="mer-cun-h">' + t + '</h3>'), t);
   for (const t of ['指間關節最寬處', '中節內側兩端橫紋頭之間', '食指、中指併攏', '食指到小指四指併攏', '內踝尖上 3 寸', '對方自己的手指比例']) assert.ok(sec.includes(t), t);
@@ -829,7 +831,7 @@ test('經絡規則頁：新增第六段「穴位方位：內外側與內外旋�
   const html = read('meridian.html');
   const i = html.indexOf('六、穴位方位：內外側與內外旋');
   assert.ok(html.indexOf('五、手指量寸法（同身寸）') < i, '第六段接在手指量寸法之後');
-  assert.ok(i < html.indexOf('<p class="mer-r-note">'), '第六段在頁尾註記之前');
+  assert.ok(i < html.indexOf('data-mer-baduanjin-view'), '第六段在頁尾註記之前');
   const sec = html.slice(i, html.indexOf('</article>', i));
   for (const t of ['基準姿勢（標準解剖姿勢）', '掌心朝前', '大拇指朝外、小指朝內', '不隨當下擺的姿勢改變',
     '兩種常見用法', '橫向「內／外」', '小指側（<b>尺側</b>）', '大拇指側（<b>橈側</b>）', '大腳趾側（<b>脛側</b>）', '小腳趾側（<b>腓側</b>）',
@@ -841,12 +843,12 @@ test('經絡規則頁：新增第六段「穴位方位：內外側與內外旋�
   assert.doesNotMatch(html, /打卡/);
   const css = read('css/meridian-pwa.css');
   assert.match(css, /\.mer-r-sub \{[^}]*color: var\(--m-green\)/);
-  assert.match(read('meridian-sw.js'), /meridian-v63-/);
+  assert.match(read('meridian-sw.js'), /meridian-v64-/);
 });
 
 test('#1863 經絡規則頁離線可用：規則頁就在 /meridian 裡（Service Worker 已預先快取 /meridian），快取升到 v15', () => {
   const sw = read('meridian-sw.js');
-  assert.match(sw, /meridian-v63-/);
+  assert.match(sw, /meridian-v64-/);
   assert.doesNotMatch(sw, /meridian-v17-/);
   assert.match(sw, /PRECACHE = \[\s*'\/meridian',/);
 });
@@ -863,7 +865,7 @@ test('少府 HT8 手掌特寫：上移到遠端掌紋上、第 4、5 掌骨之�
   assert.ok(Math.abs(ht8.y - pc8.y) < 0.03, '與勞宮高度相近：' + ht8.y + ' vs ' + pc8.y);
   assert.ok(ht8.y > 0.34 && ht8.y < 0.41, '在遠端掌紋高度，不在掌心偏腕處：' + ht8.y);
   assert.ok(ht8.y < ht7.y - 0.2, '遠離腕橫紋的神門');
-  assert.match(read('meridian-sw.js'), /meridian-v63-/);
+  assert.match(read('meridian-sw.js'), /meridian-v64-/);
 });
 
 test('#1871 三陰交 SP6：定位錯字改正，背面圖在內踝尖上約 3 寸（復溜 2 寸與築賓 5 寸之間），足內側在脛骨內側緣後方', () => {
@@ -895,7 +897,7 @@ test('#1871 三陰交 SP6：定位錯字改正，背面圖在內踝尖上約 3 �
   const cun = (f3.y - f7.y) / 2;
   const up = (f3.y - f6.y) / cun;
   assert.ok(up > 2.5 && up < 3.8, '足內側 SP6 約在內踝尖上 3 寸：' + up.toFixed(2));
-  assert.match(read('meridian-sw.js'), /meridian-v63-/);
+  assert.match(read('meridian-sw.js'), /meridian-v64-/);
 });
 
 test('#1871 講義文字錯字：光明「除踝」、眼框、嘔心都已改正，全部穴位不再出現', () => {
@@ -954,7 +956,7 @@ test('#1936 經絡清單鍵盤：游標上下循環、分類 [/] 循環、1–3 
   assert.equal(mod.cycleChipKey(keys, '', -1), 'ST');
   assert.equal(mod.cycleChipKey(keys, 'LU', -1), '');
   assert.equal(mod.cycleChipKey(keys, 'nope', 1), 'LU');
-  assert.deepEqual(mod.TAB_KEYS, { 1: 'points', 2: 'rules', 3: 'qigong' });
+  assert.deepEqual(mod.TAB_KEYS, { 1: '3d', 2: 'rules', 3: 'qigong' });
 });
 
 test('#1936 經絡頁鍵盤操作：↑↓ 反白、→/Enter 開啟、[/] 分類、/ 搜尋、規則頁 ←／Esc 回清單，並有桌面快捷鍵提示', () => {
@@ -991,7 +993,7 @@ test('清單模式底部按鍵導覽只顯示清單自己那一行，不把詳�
 
 test('經絡規則頁：1.5 寸與 3 寸之間補上 2 寸兩種量法（三指併攏＝2 寸、食指前兩節 ≈ 2 寸），照片預先快取', () => {
   const html = read('meridian.html');
-  const sec = html.slice(html.indexOf('五、手指量寸法（同身寸）'), html.indexOf('<p class="mer-r-note">'));
+  const sec = html.slice(html.indexOf('五、手指量寸法（同身寸）'), html.indexOf('data-mer-baduanjin-view'));
   const order = ['two', 'three', 'index2', 'four'].map((k) => sec.indexOf('data-cun="' + k + '"'));
   assert.ok(order.every((v) => v >= 0));
   assert.deepEqual([...order].sort((a, b) => a - b), order, '順序：1.5 寸 → 三指 2 寸 → 食指前兩節 → 3 寸');
@@ -1004,7 +1006,7 @@ test('經絡規則頁：1.5 寸與 3 寸之間補上 2 寸兩種量法（三指�
 
 test('經絡規則／神經／穴位詳情：桌面底部各有按鍵導覽列，手機隱藏', () => {
   const html = read('meridian.html');
-  assert.match(html, /data-mer-keys-3d[^>]*><b>\[拖曳\]<\/b> 旋轉 .*?<b>\[Esc\]<\/b> 回清單/);
+  assert.match(html, /data-mer-keys-3d[^>]*><b>\[拖曳\]<\/b> 旋轉 .*?<b>\[Esc\]<\/b> 關閉穴位資訊/);
   assert.ok(!html.includes('data-mer-keys-detail'));
   assert.doesNotMatch(html, /data-mer-keys-ziwu/);
   assert.match(html, /data-mer-keys-rules[^>]*><b>\[↑↓ \/ PgUp PgDn\]<\/b> 捲動 .*?<b>\[1-3\]<\/b> 分頁 <b>\[← \/ Esc\]<\/b> 回首頁/);
@@ -1060,20 +1062,17 @@ test('共用頂部三分頁列：分頁列移到 main 最上方、在各畫面�
   const main = html.indexOf('<main class="mer-main">');
   const tabs = html.indexOf('class="mer-mode" role="tablist"');
   const list = html.indexOf('data-mer-list-view');
-  assert.ok(main < tabs && tabs < list, '分頁列在清單畫面之前、main 直屬');
-  const listSec = sectionOf(html, 'data-mer-list-view', '</section>');
-  assert.ok(!listSec.includes('role="tablist" aria-label="篩選方式"'), '分頁列不在清單畫面裡');
-  assert.equal((html.match(/role="tablist" aria-label="篩選方式"/g) || []).length, 1);
+  assert.ok(main < tabs && tabs < list, '分頁列在各畫面之前、main 直屬');
+  assert.equal((html.match(/role="tablist" aria-label="分頁"/g) || []).length, 1);
   assert.doesNotMatch(html, /data-z-back|data-r-back/);
   const rules = html.slice(html.indexOf('data-mer-rules-view'), html.indexOf('data-mer-3d-view'));
   assert.ok(!rules.includes('◀ 回清單'), '經絡規則／神經不再是「回清單」子頁');
-  assert.match(html, /data-mer-3d-back-list>◀ 回清單</, '3D 卡片保留回清單');
+  assert.doesNotMatch(html, /回清單/, '清單頁移除後不再有「回清單」');
   assert.ok(!html.includes('data-mer-detail-view'), '2D 平面照片詳情頁已移除');
   const js = read('js/meridian-pwa.js');
   assert.doesNotMatch(js, /data-z-back|data-r-back/);
   assert.match(js, /function syncTabs\(\)/);
-  assert.match(js, /tabsEl\.hidden = mode === 'detail'/, '只有穴位詳情隱藏分頁列');
-  assert.match(js, /if \(listView\.hidden\) switchTab\('points'\);/, '從 2／3 點 1 會切回清單');
+  assert.match(js, /tabsEl\.hidden = false;/, '分頁列在 3D 也顯示');
   assert.match(read('css/meridian-pwa.css'), /\.mer-main > \.mer-mode \{/);
   // 底部 [1-3] 用詞統一為「分頁」
   assert.doesNotMatch(html, /切分頁/);
@@ -1098,11 +1097,11 @@ test('搜尋框取得焦點時底部提示換成搜尋模式，離開後還原',
 test('3D 快捷鍵：Esc 回清單、←／→ 上一穴／下一穴，輸入框中不觸發', () => {
   const js = read('js/meridian-pwa.js');
   const kd = js.slice(js.indexOf("doc.addEventListener('keydown'"));
-  assert.match(kd, /if \(e\.key === 'Escape' \|\| e\.key === 'Esc'\) \{\s*e\.preventDefault\(\);\s*leave3dToList\(\);/);
+  assert.match(kd, /if \(e\.key === 'Escape' \|\| e\.key === 'Esc'\) \{\s*e\.preventDefault\(\);\s*escape3d\(\);/);
   assert.match(kd, /e\.key === 'ArrowLeft' \|\| e\.key === 'ArrowRight'\) && !e\.shiftKey && active3dCode/);
-  assert.ok(kd.indexOf('if (isTyping(e.target)) return;') < kd.indexOf('leave3dToList();'));
+  assert.ok(kd.indexOf('if (isTyping(e.target)) return;') < kd.indexOf('escape3d();'));
   const html = read('meridian.html');
-  assert.ok(html.includes('<b>[← / →]</b> 上一穴／下一穴 <b>[Esc]</b> 回清單'));
+  assert.ok(html.includes('<b>[← / →]</b> 上一穴／下一穴 <b>[Esc]</b> 關閉穴位資訊'));
 });
 
 test('經絡規則頁捲動快捷鍵：↑↓、PgUp／PgDn、Space／Shift+Space、Home／End，且底部有捲動提示', () => {
@@ -1124,8 +1123,8 @@ test('分頁移除：上方分頁為穴位／經絡規則／神經三個，1–3
   const tabs = html.slice(html.indexOf('<div class="mer-mode" role="tablist"'), html.indexOf('</div>', html.indexOf('<div class="mer-mode" role="tablist"')));
   assert.equal((tabs.match(/role="tab"/g) || []).length, 3);
   const labels = [...tabs.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]);
-  assert.deepEqual(labels, ['穴位', '經絡規則', '養生功法']);
-  assert.deepEqual(mod.TAB_KEYS, { 1: 'points', 2: 'rules', 3: 'qigong' });
+  assert.deepEqual(labels, ['3D', '經絡規則', '養生功法']);
+  assert.deepEqual(mod.TAB_KEYS, { 1: '3d', 2: 'rules', 3: 'qigong' });
   assert.equal(mod.TAB_KEYS[3], 'qigong', '第 3 個分頁是養生功法');
   assert.equal(mod.TAB_KEYS[4], undefined, '沒有第 4 個分頁');
   assert.match(read('css/meridian-pwa.css'), /\.mer-mode \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
@@ -1179,8 +1178,8 @@ test('依經絡／依部位切換：兩種模式各自篩選穴位，切換後�
 
 test('共用三分頁列：清單、經絡規則、神經都用同一列，穴位清單不論依經絡或依部位都亮「穴位」', () => {
   const js = read('js/meridian-pwa.js');
-  assert.match(js, /const cur = mode === 'rules' \? 'rules' : mode === 'qigong' \? 'qigong' : 'points';/);
-  assert.match(js, /tabsEl\.hidden = mode === 'detail'/);
+  assert.match(js, /const cur = mode === 'rules' \? 'rules' : mode === 'qigong' \? 'qigong' : '3d';/);
+  assert.match(js, /tabsEl\.hidden = false;/, '3D 也顯示同一列分頁');
   // 從經絡規則／神經按 1 回穴位清單，保留原本的依經絡／依部位篩選
   const sw = js.slice(js.indexOf('function switchTab(tab)'), js.indexOf('function toggleFilterMode()'));
   assert.doesNotMatch(sw, /state\.mode = tab/);
@@ -1201,7 +1200,7 @@ test('舊分頁網址相容：#/region、#/parts、#/body、?tab=parts 落在穴
   const js = read('js/meridian-pwa.js');
   assert.match(js, /function route\(\) \{\s*if \(!state\.data\) return;\s*applyLegacyTab\(\);/);
   assert.match(js, /win\.history\.replaceState\(null, '', win\.location\.pathname\);/);
-  assert.match(read('meridian-sw.js'), /meridian-v63-/);
+  assert.match(read('meridian-sw.js'), /meridian-v64-/);
 });
 
 test('全部 21 張人體圖（含 18 張局部特寫）皆使用深炭灰底 #23242a 並升級快取至 meridian-v30', () => {
@@ -1210,7 +1209,7 @@ test('全部 21 張人體圖（含 18 張局部特寫）皆使用深炭灰底 #2
   assert.match(css, /\.mer-stage\s*\{[^}]*background:\s*#23242a/);
   assert.match(css, /\.mer-fig\s*\{[^}]*background:\s*#23242a/);
   assert.match(js, /file\.startsWith\('figure-'\)/);
-  assert.match(read('meridian-sw.js'), /meridian-v63-/);
+  assert.match(read('meridian-sw.js'), /meridian-v64-/);
 });
 
 test('肘關節背面／正面改屈肘特寫：小海、天井與正面 4 穴重新對位，正面全身圖嘴部改平靜，快取升到 meridian-v30', () => {
@@ -1226,7 +1225,7 @@ test('肘關節背面／正面改屈肘特寫：小海、天井與正面 4 穴�
     const buf = readFileSync(join(publicRoot, 'meridian-data', 'figure-' + v + '.jpg'));
     assert.ok(buf.length > 5000, v);
   }
-  assert.match(read('meridian-sw.js'), /meridian-v63-/);
+  assert.match(read('meridian-sw.js'), /meridian-v64-/);
 });
 
 test('全部 165 穴都有非空白的定位與主治', () => {
@@ -1259,7 +1258,7 @@ test('胸部第 4 肋間五穴在胸部正面與正面同高，膝關節背面�
   const kb = (c) => by.get(c).marks.find((m) => m.view === 'knee-back');
   assert.ok(kb('BL40').x < kb('KI10').x, '畫面左腳的陰谷在委中內側（畫面右邊）');
   assert.ok(kb('BL40').x < 0.45, '標在畫面左邊那一腳');
-  assert.match(read('meridian-sw.js'), /meridian-v63-/);
+  assert.match(read('meridian-sw.js'), /meridian-v64-/);
 });
 
 test('依部位模式：親手點視角（含 [V]）可切到全身正面／背面，未點時仍先開特寫', () => {
@@ -1291,7 +1290,7 @@ test('膝關節內側新視角：陰陵泉、曲泉改放內側，陰谷同時�
   assert.deepEqual(mod.regionCloseupViews(data, 'knee'), ['knee-front', 'knee-medial', 'knee-back']);
   const sw = read('meridian-sw.js');
   assert.ok(!sw.includes("'knee-medial'"), 'SW 不再預存 knee-medial');
-  assert.match(sw, /meridian-v63-/);
+  assert.match(sw, /meridian-v64-/);
   const viewsOf = (c) => by.get(c).marks.map((m) => m.view);
   for (const c of ['SP9', 'LR8']) {
     assert.ok(viewsOf(c).includes('knee-medial'), c + ' 有膝關節內側');
@@ -1461,33 +1460,32 @@ test('神經分頁已移除：上方只剩穴位／經絡規則兩欄，神經�
   for (const name of ['NERVE_GROUPS', 'NERVE_DIAGRAMS', 'nervesHtml', 'isNervesHash']) assert.equal(mod[name], undefined, name);
   for (const h of ['#/nerves', '#nerves', '#/nerves/vagus', '#/NERVES']) assert.equal(mod.isLegacyNervesHash(h), true, h);
   for (const h of ['#/LU1', '', '#/', '#/rules', '#/nervesx', '#/3d/LU1']) assert.equal(mod.isLegacyNervesHash(h), false, h);
-  assert.match(js, /if \(isLegacyZiwuHash\(win\.location\.hash\) \|\| isLegacyNervesHash\(win\.location\.hash\)\) \{\s*win\.history\.replaceState\(null, '', win\.location\.pathname \+ win\.location\.search\);/);
+  // 清單頁移除後，舊網址 #/ziwu、#/nerves 與其他未知網址一樣直接開預設的 3D，並清掉網址
+  assert.match(js, /const h = parseHash\(win\.location\.hash\);\s*if \(h\) \{\s*win\.history\.replaceState\(null, '', win\.location\.pathname \+ win\.location\.search\);/);
+  assert.match(js, /view3d\.hidden = false;\s*setMode\('3d'\);\s*enter3d\(null\);/);
   assert.match(css, /\.mer-mode \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
 });
 
-test('3D 回清單：◀ 回清單、Esc 與右上角「清單」都不會退回 #/3d；舊 #/代碼 網址轉到 #/3d/代碼', () => {
+test('3D 不再有回清單：卡片與錯誤畫面都沒有「◀ 回清單」，Esc 關閉搜尋或穴位資訊；舊 #/代碼 網址轉到 #/3d/代碼', () => {
   const js = read('js/meridian-pwa.js');
   const html = read('meridian.html');
   const sw = read('meridian-sw.js');
-  assert.match(sw, /meridian-v63-/);
-  assert.match(js, /function leave3dToList\(\) \{[\s\S]*?win\.history\.back\(\);[\s\S]*?win\.history\.replaceState\(null, '', win\.location\.pathname \+ win\.location\.search\);[\s\S]*?route\(\);/);
-  assert.match(js, /if \(btnList\) btnList\.addEventListener\('click', showListFromToggle\);/);
-  assert.match(js, /for \(const b of backListBtns3d\) b\.addEventListener\('click', leave3dToList\);/);
-  assert.match(js, /leave3dToList\(\);/);
+  assert.match(sw, /meridian-v64-/);
+  assert.doesNotMatch(html, /data-mer-3d-back-list|回清單/);
+  assert.doesNotMatch(js, /leave3dToList|backListBtns3d|showListFromToggle/);
+  assert.match(js, /function escape3d\(\) \{[\s\S]*?close3dSearch\(true\);[\s\S]*?show3dCard\(null\);[\s\S]*?win\.history\.back\(\);/);
   assert.match(js, /function redirectLegacyPointHash\(\) \{[\s\S]*?#\/3d\/' \+ encodeURIComponent\(code\)/);
   assert.doesNotMatch(js, /exit3dTo2d|cardOpen2d|btn2d/);
-  assert.match(html, /data-mer-list-toggle aria-pressed="true">清單</);
+  assert.doesNotMatch(html, /data-mer-list-toggle|>清單</);
   assert.doesNotMatch(html, />2D</);
   assert.doesNotMatch(html, /看 2D 詳情|2D 人體圖/);
-  // 點清單穴位直接進 3D
-  assert.match(js, /win\.location\.hash = '#\/3d\/' \+ encodeURIComponent\(btn\.getAttribute\('data-code'\)\);/);
 });
 
 test('3D 手機按鈕不卡青色 hover 框，且同經絡切換穴位不重建經絡線並快取', () => {
   const css = read('css/meridian-pwa.css');
   const sw = read('meridian-sw.js');
   const js3d = read('js/meridian-3d.js');
-  assert.match(sw, /meridian-v63-/);
+  assert.match(sw, /meridian-v64-/);
   assert.match(css, /@media \(hover: hover\) \{\s*\.mer-3d-chip:hover \{/);
   assert.match(css, /\.mer-3d-chip:active:not\(:disabled\) \{/);
   assert.doesNotMatch(css, /^\.mer-3d-chip:hover \{/m);
@@ -1529,20 +1527,24 @@ test('3D 外罩滑桿標籤統一為「外罩不透明度」（保留 100%=套�
   assert.match(html, /data-mer-3d-op-preset="100">套裝 100%</);
   assert.match(html, /data-mer-3d-op-preset="45">半透 45%</);
   assert.match(html, /data-mer-3d-op-preset="0">比基尼 0%</);
-  assert.match(read('meridian-sw.js'), /meridian-v63-/);
+  assert.match(read('meridian-sw.js'), /meridian-v64-/);
 });
 
-test('3D 底部預設按鈕與素材連結之間拉開間距並加細分隔線，（303 點位）不拆行', () => {
+test('3D 髮型素材 CC-BY 標示移進「服裝」面板底部，改為低調灰字、不底線，不再常駐在 3D 畫面底部', () => {
   const css = read('css/meridian-pwa.css');
-  const credit = css.match(/\.mer-3d-credit \{[^}]*\}/)[0];
-  assert.match(credit, /margin: 0\.3rem 0 0;/);
-  assert.match(credit, /padding-top: 0\.55rem;/);
-  assert.match(credit, /border-top: 1px solid var\(--m-line\);/);
-  assert.match(css, /\.mer-3d-op-chips \.mer-3d-chip \{[^}]*min-height: 32px;/);
-  assert.match(css, /\.mer-3d-credit-nowrap \{[^}]*white-space: nowrap;/);
   const html = read('meridian.html');
+  const credit = css.match(/\.mer-3d-credit \{[^}]*\}/)[0];
+  assert.match(credit, /color: #6f7782;/);
+  const link = css.match(/\.mer-3d-credit a \{[^}]*\}/)[0];
+  assert.match(link, /text-decoration: none;/);
+  assert.doesNotMatch(link, /--m-cyan/);
+  assert.match(css, /\.mer-3d-credit-nowrap \{[^}]*white-space: nowrap;/);
   assert.match(html, /elvs_50s_updo by Elvaerwyn<\/a>（CC-BY）｜共 165 穴<span class="mer-3d-credit-nowrap">（303 點位）<\/span><\/p>/);
-  assert.match(read('meridian-sw.js'), /meridian-v63-/);
+  const panel = html.slice(html.indexOf('data-mer-3d-outfit-panel'), html.indexOf('data-mer-3d-loading'));
+  assert.ok(panel.includes('class="mer-3d-credit"'), '素材標示在服裝面板內');
+  assert.equal((html.match(/class="mer-3d-credit"/g) || []).length, 1);
+  assert.doesNotMatch(html, /class="mer-3d-controls"/, '底部不再有常駐的服裝控制列');
+  assert.match(read('meridian-sw.js'), /meridian-v64-/);
 });
 
 test('3D 底部穴位卡片「解剖」預設收合，點開關展開，換穴位或關閉卡片後重新收合', () => {
@@ -1562,7 +1564,7 @@ test('3D 底部穴位卡片「解剖」預設收合，點開關展開，換穴�
   const css = read('css/meridian-pwa.css');
   assert.match(css, /\.mer-3d-anat-toggle \{[^}]*min-height: 36px;/);
   assert.match(css, /@media \(hover: hover\) \{\s*\.mer-3d-anat-toggle:hover/);
-  assert.match(read('meridian-sw.js'), /meridian-v63-/);
+  assert.match(read('meridian-sw.js'), /meridian-v64-/);
 });
 
 // ---- 3D 模型獨立快取桶 ----
@@ -1625,9 +1627,9 @@ function makeSwEnv(initialKeys = []) {
 }
 
 test('3D 模型獨立快取：activate 保留 CACHE 與 meridian-model-v17，刪除舊版程式快取與舊模型快取', async () => {
-  const env = makeSwEnv(['meridian-v50-old', 'meridian-v63-test-build', 'meridian-model-v17', 'meridian-model-v14', 'other-cache']);
+  const env = makeSwEnv(['meridian-v50-old', 'meridian-v64-test-build', 'meridian-model-v17', 'meridian-model-v14', 'other-cache']);
   await env.dispatch('activate');
-  assert.deepEqual([...env.store.keys()].sort(), ['meridian-model-v17', 'meridian-v63-test-build', 'other-cache']);
+  assert.deepEqual([...env.store.keys()].sort(), ['meridian-model-v17', 'meridian-v64-test-build', 'other-cache']);
 
   const sw = read('meridian-sw.js');
   assert.match(sw, /const MODEL_CACHE = 'meridian-model-v17';/);
@@ -1638,7 +1640,7 @@ test('3D 模型獨立快取：glb 與 v17 貼圖存進 meridian-model-v17，不�
   const env = makeSwEnv();
   await env.dispatch('install');
   await env.dispatch('activate');
-  const app = 'meridian-v63-test-build';
+  const app = 'meridian-v64-test-build';
   assert.ok(env.entries(app).includes('/meridian'));
   assert.ok(!env.store.has('meridian-model-v17') || env.entries('meridian-model-v17').length === 0);
 
@@ -1667,7 +1669,7 @@ test('3D 模型獨立快取：glb 與 v17 貼圖存進 meridian-model-v17，不�
   assert.ok(env.entries(app).includes('/meridian-data/acupoints.json'));
 
   // 模擬下一次部署：新版 SW 啟用後模型快取仍在
-  const next = makeSwEnv([...env.store.keys(), 'meridian-v63-next']);
+  const next = makeSwEnv([...env.store.keys(), 'meridian-v64-next']);
   await next.dispatch('activate');
   assert.ok(next.store.has('meridian-model-v17'));
 });
@@ -1723,7 +1725,7 @@ test('3D 雙指手勢：雙指同時縮放＋平移、畫面座標平移、平�
   assert.match(js3d, /panTargetBy\(screenPanDelta\(mid\.x - twoFingerMid\.x, mid\.y - twoFingerMid\.y/);
   assert.match(js3d, /!dragStart\.moved && !multiTouchGesture && pointers\.size === 0/);
   assert.match(js3d, /canvas\.dataset\.merEnablePan = String\(TOUCH_GESTURE\.enablePan\)/);
-  assert.match(read('meridian-sw.js'), /meridian-v63-/);
+  assert.match(read('meridian-sw.js'), /meridian-v64-/);
 });
 
 /* ───────────── 八段錦分頁 ───────────── */
@@ -1744,7 +1746,7 @@ test('養生功法：上方分頁列為穴位／經絡規則／養生功法三�
   const css = read('css/meridian-pwa.css');
   const tabs = html.slice(html.indexOf('<div class="mer-mode" role="tablist"'), html.indexOf('</div>', html.indexOf('<div class="mer-mode" role="tablist"')));
   const labels = [...tabs.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]);
-  assert.deepEqual(labels, ['穴位', '經絡規則', '養生功法']);
+  assert.deepEqual(labels, ['3D', '經絡規則', '養生功法']);
   assert.match(tabs, /data-mer-qigong-open aria-selected="false"[^>]*>養生功法<\/button>/);
   assert.match(css, /\.mer-mode \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
   assert.match(css, /\.mer-mode-btn\.is-on \{ background: var\(--m-yellow\)/);
@@ -1752,10 +1754,10 @@ test('養生功法：上方分頁列為穴位／經絡規則／養生功法三�
   assert.match(js, /const qgTab = qigongTabFromHash\(win\.location\.hash\);/);
   assert.match(js, /setMode\('qigong'\)/);
   assert.match(js, /b\.hasAttribute\('data-mer-qigong-open'\) \? 'qigong'/);
-  // 右上角清單／3D 切換仍在；從八段錦點「清單」時清單是隱藏的，會切回穴位清單
-  assert.match(html, /data-mer-list-toggle[^>]*>清單<\/button>/);
-  assert.match(html, /data-mer-3d-toggle[^>]*>3D<\/button>/);
-  assert.match(js, /if \(listView\.hidden\) switchTab\('points'\);/);
+  // 右上角清單／3D 切換已移除；上方分頁第一欄就是 3D
+  assert.doesNotMatch(html, /data-mer-list-toggle|data-mer-3d-toggle|mer-dim-switch/);
+  assert.match(html, /data-mer-3d-open aria-selected="true">3D<\/button>/);
+  assert.match(js, /btn3dOpen\.addEventListener\('click'/);
   assert.match(js, /if \(bView && !bView\.hidden\) leaveBaduanjin\(\);/);
   // 桌面底部提示
   assert.match(html, /data-mer-keys-qigong[^>]*><b>\[↑↓ \/ PgUp PgDn\]<\/b> 捲動/);
@@ -1792,7 +1794,7 @@ test('八段錦：口訣總覽、練習要點、預備勢、八式與收勢齊�
   }
   // 內容就在 /meridian 裡，Service Worker 已預先快取 /meridian，離線可用
   assert.match(read('meridian-sw.js'), /'\/meridian',/);
-  assert.match(read('meridian-sw.js'), /meridian-v63-/);
+  assert.match(read('meridian-sw.js'), /meridian-v64-/);
   assert.match(read('meridian-sw.js'), /const MODEL_CACHE = 'meridian-model-v17';/);
 });
 
@@ -1891,10 +1893,11 @@ test('養生功法：#/baduanjin、#/yijinjing、#/liuzijue 各自對應子分�
   assert.equal(mod.qigongTabFromHash('#baduanjin'), 'baduanjin');
   assert.equal(mod.qigongTabFromHash('#/yijinjing'), 'yijinjing');
   assert.equal(mod.qigongTabFromHash('#/liuzijue'), 'liuzijue');
-  for (const h of ['', '#/', '#/rules', '#/LU1', '#/3d/LU1', '#/yijinjingx', '#/liuzijue/1', '#/qigong', '#/nerves']) {
+  for (const h of ['', '#/', '#/rules', '#/LU1', '#/3d/LU1', '#/yijinjingx', '#/liuzijue/1', '#/qigongx', '#/nerves']) {
     assert.equal(mod.qigongTabFromHash(h), null, h);
     assert.equal(mod.isQigongHash(h), false, h);
   }
+  assert.equal(mod.qigongTabFromHash('#/qigong'), 'baduanjin', '#/qigong 開養生功法');
   assert.equal(mod.isQigongHash('#/yijinjing'), true);
   assert.equal(mod.isQigongHash('#/liuzijue'), true);
   assert.equal(mod.isBaduanjinHash('#/yijinjing'), false);
@@ -1925,7 +1928,7 @@ test('養生功法：子分頁膠囊為八段錦／易筋經／六字訣，點�
   assert.match(js, /win\.location\.hash = '#\/' \+ lastQigong\(\);/);
   assert.match(js, /closest\('\[data-qg-sub\]'\)/);
   assert.match(js, /state\.qigongTab = tab;/);
-  assert.match(read('meridian-sw.js'), /meridian-v63-/);
+  assert.match(read('meridian-sw.js'), /meridian-v64-/);
   assert.match(read('meridian-sw.js'), /const MODEL_CACHE = 'meridian-model-v17';/);
   assert.doesNotMatch(html, /打卡/);
 });
@@ -2070,6 +2073,104 @@ test('3D 姿勢：新增屈肘 0°–130° 與旋轉手臂 -90°–90°，自然
   const bind = JSON.parse(read('meridian-data/acupoints-3d-skin-v16.json'));
   assert.deepEqual(bind.bindings.LU5[0].slice(1, 4), [55430, 33339, 5118]);
   assert.deepEqual(bind.bindings.PC3[0].slice(1, 4), [55417, 5119, 33338]);
-  assert.match(read('meridian-sw.js'), /meridian-v63-/);
+  assert.match(read('meridian-sw.js'), /meridian-v64-/);
   assert.match(read('meridian-sw.js'), /MODEL_CACHE = 'meridian-model-v17'/);
+});
+
+test('OKI-738 預設進 3D：上方分頁為 3D／經絡規則／養生功法，移除清單／3D 切換與穴位分頁', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const html = read('meridian.html');
+  const js = read('js/meridian-pwa.js');
+  assert.match(html, /data-mer-shell data-mode="3d"/);
+  assert.match(html, /<section class="mer-3d-view" data-mer-3d-view aria-label/, '3D 畫面預設顯示');
+  assert.match(html, /<section class="mer-list-view" data-mer-list-view hidden>/, '舊清單畫面預設隱藏');
+  assert.doesNotMatch(html, /mer-dim-switch|data-mer-list-toggle|data-mer-3d-toggle|data-mer-mode="points"/);
+  const tabs = html.slice(html.indexOf('<div class="mer-mode" role="tablist"'), html.indexOf('</div>', html.indexOf('<div class="mer-mode" role="tablist"')));
+  assert.deepEqual([...tabs.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]), ['3D', '經絡規則', '養生功法']);
+  assert.match(read('css/meridian-pwa.css'), /\.mer-home \{ white-space: nowrap;/, '「◀ 首頁」在手機不換行');
+  // 沒有 hash、#/、#/list、舊分頁與未知網址都落到 3D
+  assert.equal(mod.isLegacyListHash('#/list'), true);
+  assert.equal(mod.isLegacyListHash('#/rules'), false);
+  const route = js.slice(js.indexOf('function route() {'));
+  const tail = route.slice(route.indexOf('// 預設畫面是 3D'));
+  assert.match(tail, /view3d\.hidden = false;\s*setMode\('3d'\);\s*enter3d\(null\);/);
+  assert.doesNotMatch(js, /listView\.hidden = false;/, '清單畫面不再顯示');
+  assert.match(read('meridian-sw.js'), /meridian-v64-/);
+  assert.match(read('meridian-sw.js'), /const MODEL_CACHE = 'meridian-model-v17';/);
+});
+
+test('OKI-738 深連結：#/3d/p/代碼、#/p/代碼、#/m/經絡 與 #/qigong 都能正確解析', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const js = read('js/meridian-pwa.js');
+  assert.match(js, /const m = \/\^#\\\/3d\\\/\(\?:p\\\/\)\?\(\[\^\/\?#\]\+\)\\\/\?\$\/i\.exec/);
+  const re = /^#\/3d\/(?:p\/)?([^/?#]+)\/?$/i;
+  assert.equal(re.exec('#/3d/p/LU5')[1], 'LU5');
+  assert.equal(re.exec('#/3d/LU5')[1], 'LU5');
+  assert.equal(re.exec('#/3d/m/LU'), null, '經絡網址不當成穴位代碼');
+  assert.match(js, /const mm = \/\^m\\\/\(\[A-Za-z\]\+\)\\\/\?\$\/\.exec\(h\);[\s\S]*?'#\/3d\/m\/' \+ id/);
+  assert.match(js, /const m = \/\^\(\?:point\|p\)\\\/\(\.\+\)\$\/i\.exec\(h\);/);
+  assert.equal(mod.qigongTabFromHash('#/qigong'), 'baduanjin');
+  assert.equal(mod.isQigongHash('#/qigong'), true);
+});
+
+test('OKI-738 3D 搜尋：代碼、穴名、症狀、定位都能找到，結果依代碼／穴名優先排序', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const pts = data.points;
+  assert.equal(mod.search3dPoints(pts, 'LU5')[0].code, 'LU5');
+  assert.equal(mod.search3dPoints(pts, 'lu5')[0].code, 'LU5');
+  assert.equal(mod.search3dPoints(pts, '尺澤')[0].code, 'LU5');
+  assert.equal(mod.search3dPoints(pts, '合谷')[0].code, 'LI4');
+  const head = mod.search3dPoints(pts, '頭痛').map((p) => p.code);
+  assert.ok(head.length > 3, '頭痛有多個結果');
+  for (const c of head) {
+    const p = pts.find((x) => x.code === c);
+    assert.ok(mod.normalize([p.name, p.fx, p.loc, p.meridian].join('|')).includes('頭痛'), c);
+  }
+  assert.ok(mod.search3dPoints(pts, '咳嗽').length > 0);
+  assert.ok(mod.search3dPoints(pts, '肘紋').some((p) => p.code === 'LU5'), '定位「肘紋」可找到尺澤');
+  assert.equal(mod.search3dPoints(pts, '').length, 0);
+  assert.equal(mod.search3dPoints(pts, '完全不存在xyz').length, 0);
+  assert.ok(mod.search3dPoints(pts, '痛', 5).length <= 5);
+  const html = read('meridian.html');
+  const box = html.slice(html.indexOf('data-mer-3d-search-box'), html.indexOf('class="mer-3d-bar"'));
+  assert.match(box, /data-mer-3d-search /);
+  assert.match(box, /data-mer-3d-search-clear aria-label="清除搜尋" hidden>×</);
+  assert.match(box, /data-mer-3d-search-results[^>]*hidden/);
+  const js = read('js/meridian-pwa.js');
+  assert.match(js, /function pick3dSearchResult\(code\) \{[\s\S]*?close3dSearch\(true\);[\s\S]*?show3dCard\(code\);[\s\S]*?viewer3d\.focusCode\(code, \{ syncMeridian: false \}\);/);
+});
+
+test('OKI-738 回到頂部：長頁往下捲超過 240px 顯示浮動 ↑，3D 不顯示，點了平滑捲回頂端', () => {
+  const html = read('meridian.html');
+  const js = read('js/meridian-pwa.js');
+  const css = read('css/meridian-pwa.css');
+  assert.match(html, /<button type="button" class="mer-to-top" data-mer-to-top aria-label="回到頂部"[^>]*hidden>↑<\/button>/);
+  assert.ok(html.indexOf('data-mer-to-top') < html.indexOf('<footer class="mer-foot">'));
+  assert.match(js, /toTopBtn\.hidden = !\(el && el\.scrollTop > 240\);/);
+  assert.match(js, /function activeScrollEl\(\) \{\s*if \(view3d && !view3d\.hidden\) return null;/);
+  assert.match(js, /behavior: reduceMotion\(\) \? 'auto' : 'smooth'/);
+  const rule = css.match(/\.mer-to-top \{[^}]*\}/)[0];
+  assert.match(rule, /position: fixed;/);
+  assert.match(rule, /bottom: calc\(env\(safe-area-inset-bottom, 0px\) \+ 3\.1rem\);/);
+});
+
+test('OKI-738 經絡規則底部不再重複「僅供學習參考」，養生功法與底部狀態列保留', () => {
+  const html = read('meridian.html');
+  const rules = html.slice(html.indexOf('data-mer-rules-view'), html.indexOf('data-mer-baduanjin-view'));
+  assert.ok(!rules.includes('僅供學習參考'), '經絡規則內容區不再重複免責文字');
+  assert.equal((html.match(/<p class="mer-r-note">僅供學習參考，身體不適請就醫<\/p>/g) || []).length, 3, '養生功法三個子分頁保留');
+  assert.match(html, /<span class="mer-note">僅供學習參考，身體不適請就醫<\/span>/);
+});
+
+test('OKI-738 服裝面板：外罩、不透明度與素材標示收進「服裝」浮動面板，預設收合，與姿勢面板互斥', () => {
+  const html = read('meridian.html');
+  const js = read('js/meridian-pwa.js');
+  assert.match(html, /data-mer-3d-pose-toggle[^>]*>姿勢<\/button>\s*<button type="button" class="mer-3d-chip" data-mer-3d-outfit-toggle aria-expanded="false" aria-controls="mer-3d-outfit-panel"[^>]*>服裝<\/button>/);
+  assert.match(html, /id="mer-3d-outfit-panel" data-mer-3d-outfit-panel hidden/);
+  const stage = html.slice(html.indexOf('data-mer-3d-stage'), html.indexOf('</section>', html.indexOf('data-mer-3d-stage')));
+  for (const k of ['data-mer-3d-outfit="dress"', 'data-mer-3d-opacity', 'data-mer-3d-op-preset="0"', 'mer-3d-credit']) assert.ok(stage.includes(k), k + ' 在 3D 舞台內的服裝面板');
+  assert.match(html, /data-mer-3d-outfit-close aria-label="收合服裝面板"/);
+  assert.match(js, /function setPosePanelOpen\(open\) \{[\s\S]*?if \(open\) setOutfitPanelOpen\(false\);/);
+  assert.match(js, /outfitToggleBtn3d\.addEventListener\('click', \(\) => \{[\s\S]*?if \(open\) setPosePanelOpen\(false\);\s*setOutfitPanelOpen\(open\);/);
+  assert.match(read('css/meridian-pwa.css'), /\.mer-3d-view \{\s*display: grid;\s*grid-template-rows: auto auto minmax\(0, 1fr\);/);
 });

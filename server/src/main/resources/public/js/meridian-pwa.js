@@ -45,6 +45,40 @@ export function searchGroupOf(p, query) {
   return terms.every((t) => hay.indexOf(t) !== -1) ? 'fx' : '';
 }
 
+/**
+ * 3D 搜尋：比對穴位代碼（LU5）、穴名（尺澤）、主治、定位（肘紋）與經絡名稱；多個關鍵字以空白隔開，全部都要命中（AND）。
+ * 排序：代碼完全符合 → 穴名符合 → 代碼開頭符合 → 主治符合 → 定位／經絡符合。
+ */
+export function search3dPoints(points, query, limit) {
+  const terms = queryTerms(query);
+  if (!terms.length) return [];
+  const out = [];
+  for (const p of points || []) {
+    const code = normalize(p.code);
+    const name = normalize(p.name);
+    const fx = normalize([p.fx, p.fxLine].filter(Boolean).join('|'));
+    const loc = normalize(p.loc);
+    const mer = normalize([p.meridian, p.meridianShort, p.meridianId].filter(Boolean).join('|'));
+    const hay = [code, name, fx, loc, mer].join('|');
+    if (!terms.every((t) => hay.indexOf(t) !== -1)) continue;
+    let rank = 4;
+    if (terms.length === 1 && code === terms[0]) rank = 0;
+    else if (terms.every((t) => name.indexOf(t) !== -1)) rank = 1;
+    else if (terms.length === 1 && code.indexOf(terms[0]) === 0) rank = 2;
+    else if (terms.every((t) => (name + '|' + fx).indexOf(t) !== -1)) rank = 3;
+    out.push({ p, rank, i: out.length });
+  }
+  out.sort((a, b) => a.rank - b.rank || a.i - b.i);
+  const list = out.map((o) => o.p);
+  return limit > 0 ? list.slice(0, limit) : list;
+}
+
+/** 舊的清單網址 #/list：現在預設就是 3D。 */
+export function isLegacyListHash(hash) {
+  const h = parseHash(hash);
+  return !!h && /^list\/?$/i.test(h);
+}
+
 /** 關鍵字可用空白隔開多個，全部都要命中（AND）；只比對穴名與主治。 */
 export function matchesQuery(p, query) {
   if (!queryTerms(query).length) return true;
@@ -520,6 +554,7 @@ export const QIGONG_LABEL = { baduanjin: '八段錦', yijinjing: '易筋經', li
 /** 養生功法子分頁網址：回傳 'baduanjin'／'yijinjing'／'liuzijue'，不是則回傳 null。 */
 export function qigongTabFromHash(hash) {
   const h = parseHash(hash);
+  if (h && /^qigong\/?$/i.test(h)) return 'baduanjin';
   return h && QIGONG_TABS.includes(h) ? h : null;
 }
 
@@ -689,7 +724,7 @@ export function cycleChipKey(keys, current, delta) {
 }
 
 /** 1–3 對應上方三個分頁：穴位、經絡規則、養生功法。 */
-export const TAB_KEYS = { 1: 'points', 2: 'rules', 3: 'qigong' };
+export const TAB_KEYS = { 1: '3d', 2: 'rules', 3: 'qigong' };
 
 /** 穴位分頁的篩選方式：依經絡／依部位。 */
 export const FILTER_MODES = ['meridian', 'region'];
@@ -778,15 +813,21 @@ function mount(doc, win) {
   const rScroll = $('[data-r-scroll]');
   const bView = $('[data-mer-baduanjin-view]');
   const bScroll = $('[data-bdj-scroll]');
-  const btnList = $('[data-mer-list-toggle]');
-  const btn3d = $('[data-mer-3d-toggle]');
+  const btn3dOpen = $('[data-mer-3d-open]');
   const view3d = $('[data-mer-3d-view]');
   const host3d = $('[data-mer-3d-host]');
   const loading3d = $('[data-mer-3d-loading]');
   const status3d = $('[data-mer-3d-status]');
   const err3d = $('[data-mer-3d-error]');
   const errMsg3d = $('[data-mer-3d-error-msg]');
-  const backListBtns3d = Array.from(doc.querySelectorAll('[data-mer-3d-back-list]'));
+  const retryBtn3d = $('[data-mer-3d-retry]');
+  const outfitPanel3d = $('[data-mer-3d-outfit-panel]');
+  const outfitToggleBtn3d = $('[data-mer-3d-outfit-toggle]');
+  const outfitCloseBtn3d = $('[data-mer-3d-outfit-close]');
+  const search3dEl = $('[data-mer-3d-search]');
+  const search3dClear = $('[data-mer-3d-search-clear]');
+  const search3dResults = $('[data-mer-3d-search-results]');
+  const toTopBtn = $('[data-mer-to-top]');
   const merSel3d = $('[data-mer-3d-meridian]');
   const hairBtn3d = $('[data-mer-3d-hair]');
   let hairOn3d = true;
@@ -992,18 +1033,9 @@ function mount(doc, win) {
       win.location.hash = '#/rules';
       return;
     }
-    const onList = !listView.hidden;
-    if (!onList) {
-      // 從經絡規則回到穴位清單：重畫分類與清單，右上計數從「經絡規則」等字樣還原成穴數
-      renderChips();
-      renderList();
-    }
-    if (!onList) {
-      win.history.replaceState(null, '', win.location.pathname + win.location.search);
-      route();
-      listScroll.scrollTop = state.listTop || 0;
-      paintCursor(state.cursorOn);
-    }
+    // points／3d：回到 3D 檢視
+    if (view3d && !view3d.hidden) return;
+    win.location.hash = '#/3d';
   }
 
   /** 單排篩選列左邊的切換鍵／M：依經絡 ↔ 依部位，切換後回到「全部」並從清單頂端顯示。 */
@@ -1365,27 +1397,19 @@ function mount(doc, win) {
     syncTabs();
   }
 
-  /** 共用頂部分頁列：依目前畫面（穴位清單、經絡規則）標示目前分頁。 */
+  /** 共用頂部分頁列：3D／經絡規則／養生功法，依目前畫面標示目前分頁。 */
   const tabsEl = $('[data-mer-tabs]') || $('.mer-mode');
   function syncTabs() {
     const mode = shell.getAttribute('data-mode');
-    const is3d = mode === '3d';
-    const cur = mode === 'rules' ? 'rules' : mode === 'qigong' ? 'qigong' : 'points';
-    if (tabsEl) tabsEl.hidden = mode === 'detail' || is3d;
+    const cur = mode === 'rules' ? 'rules' : mode === 'qigong' ? 'qigong' : '3d';
+    if (tabsEl) tabsEl.hidden = false;
     doc.querySelectorAll('.mer-mode [role="tab"]').forEach((b) => {
-      const id = b.hasAttribute('data-mer-rules-open') ? 'rules' : b.hasAttribute('data-mer-qigong-open') ? 'qigong' : 'points';
-      const on = mode !== 'detail' && !is3d && id === cur;
+      const id = b.hasAttribute('data-mer-rules-open') ? 'rules' : b.hasAttribute('data-mer-qigong-open') ? 'qigong' : '3d';
+      const on = id === cur;
       b.classList.toggle('is-on', on);
       b.setAttribute('aria-selected', String(on));
     });
-    if (btnList) {
-      btnList.classList.toggle('is-on', !is3d);
-      btnList.setAttribute('aria-pressed', String(!is3d));
-    }
-    if (btn3d) {
-      btn3d.classList.toggle('is-on', is3d);
-      btn3d.setAttribute('aria-pressed', String(is3d));
-    }
+    syncToTop();
   }
 
   function is3dHash(hash) {
@@ -1393,7 +1417,8 @@ function mount(doc, win) {
   }
 
   function parse3dCode(hash) {
-    const m = /^#\/3d\/([^?#]+)/i.exec(String(hash || ''));
+    // #/3d/<代碼> 或 #/3d/p/<代碼>
+    const m = /^#\/3d\/(?:p\/)?([^/?#]+)\/?$/i.exec(String(hash || ''));
     if (!m) return null;
     try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; }
   }
@@ -1466,8 +1491,18 @@ function mount(doc, win) {
     }
   }
 
+  function setOutfitPanelOpen(open) {
+    if (!outfitPanel3d) return;
+    outfitPanel3d.hidden = !open;
+    if (outfitToggleBtn3d) {
+      outfitToggleBtn3d.classList.toggle('is-on', !!open);
+      outfitToggleBtn3d.setAttribute('aria-expanded', String(!!open));
+    }
+  }
+
   function setPosePanelOpen(open) {
     if (!posePanel3d || !poseToggleBtn3d) return;
+    if (open) setOutfitPanelOpen(false); // 姿勢與服裝面板不同時打開，避免互相遮住
     posePanel3d.hidden = !open;
     poseToggleBtn3d.classList.toggle('is-on', !!open);
     poseToggleBtn3d.setAttribute('aria-expanded', String(!!open));
@@ -1623,46 +1658,48 @@ function mount(doc, win) {
       }
       if (loading3d) loading3d.hidden = true;
       if (err3d) err3d.hidden = false;
-      if (errMsg3d) errMsg3d.textContent = (err && err.message) ? err.message : '3D 模型載入失敗，請按「◀ 回清單」改用清單查詢。';
+      if (errMsg3d) errMsg3d.textContent = (err && err.message) ? err.message : '3D 模型載入失敗，請確認網路後重新載入。';
     });
     return viewer3dPromise;
   }
 
   /**
-   * 從 3D 回清單：進來前的那一頁若是本站的清單／經絡規則（fromList），就用上一頁返回，保留原本捲動位置；
-   * 直接開 #/3d 網址進來的，用 replaceState 把目前的 #/3d 紀錄換成清單，返回鍵不會又退回 3D。
+   * 3D 按 Esc：搜尋結果開著先收合搜尋；穴位資訊卡開著就關閉卡片；
+   * 從經絡規則／養生功法點經絡進來的（fromList），回到原本那一頁並保留捲動位置；其餘情況留在 3D。
    */
-  function leave3dToList() {
+  function escape3d() {
+    if (search3dResults && !search3dResults.hidden) {
+      close3dSearch(true);
+      return;
+    }
+    if (card3d && !card3d.hidden) {
+      show3dCard(null);
+      if (viewer3d && viewer3d.isReady()) viewer3d.focusCode(null, { moveCamera: false });
+      win.history.replaceState(null, '', win.location.pathname + win.location.search + '#/3d');
+      return;
+    }
     if (state.fromList && win.history.length > 1) {
       state.fromList = false;
       win.history.back();
-      return;
     }
-    state.fromList = false;
-    win.history.replaceState(null, '', win.location.pathname + win.location.search);
-    route();
   }
 
-  /** 右上角「清單」：在 3D 時回清單；在經絡規則／八段錦時切回穴位清單；已在清單則不動。 */
-  function showListFromToggle() {
-    if (view3d && !view3d.hidden) {
-      leave3dToList();
-      return;
-    }
-    if (!listView.hidden) return;
-    renderChips();
-    renderList();
-    win.history.replaceState(null, '', win.location.pathname + win.location.search);
-    route();
-    listScroll.scrollTop = state.listTop || 0;
-    paintCursor(state.cursorOn);
-  }
-
-  /** 舊的 2D 詳情網址 #/代碼、#/point/代碼：改成 3D 定位 #/3d/代碼（用 replaceState，不新增瀏覽紀錄）。 */
+  /**
+   * 舊網址相容：2D 詳情 #/代碼、#/point/代碼、#/p/代碼 改成 3D 定位 #/3d/代碼；
+   * 舊清單的經絡網址 #/m/經絡代碼 改成 #/3d/m/經絡代碼（用 replaceState，不新增瀏覽紀錄）。
+   */
   function redirectLegacyPointHash() {
     const h = parseHash(win.location.hash);
     if (!h || is3dHash(win.location.hash)) return;
-    const m = /^point\/(.+)$/i.exec(h);
+    const mm = /^m\/([A-Za-z]+)\/?$/.exec(h);
+    if (mm) {
+      const id = mm[1].toUpperCase();
+      if ((state.data.meridians || []).some((x) => x.id === id)) {
+        win.history.replaceState(null, '', win.location.pathname + win.location.search + '#/3d/m/' + id);
+      }
+      return;
+    }
+    const m = /^(?:point|p)\/(.+)$/i.exec(h);
     const code = m ? m[1] : h;
     if (!state.byCode.has(code)) return;
     win.history.replaceState(null, '', win.location.pathname + win.location.search + '#/3d/' + encodeURIComponent(code));
@@ -1740,18 +1777,11 @@ function mount(doc, win) {
     rView.hidden = true;
   }
 
-  /** 點經絡名稱：切到依經絡，顯示那條經絡的穴位清單。 */
+  /** 點經絡名稱：在 3D 顯示那條經絡。 */
   function openMeridianList(id) {
     if (!(state.data.meridians || []).some((m) => m.id === id)) return;
-    state.mode = 'meridian';
-    state.key = id;
-    state.query = '';
-    searchEl.value = '';
-    state.listTop = 0;
-    renderChips();
-    renderList();
     state.fromList = true;
-    win.location.hash = '';
+    win.location.hash = '#/3d/m/' + encodeURIComponent(id);
   }
 
   /* ── 養生功法分頁：八段錦／易筋經／六字訣 ── */
@@ -1861,24 +1891,20 @@ function mount(doc, win) {
       return;
     }
     if (!rView.hidden) leaveRules();
-    // 已移除的舊分頁書籤 #/ziwu、#/ziwu/GB 與神經速查 #/nerves：改回穴位清單
-    if (isLegacyZiwuHash(win.location.hash) || isLegacyNervesHash(win.location.hash)) {
+    // 預設畫面是 3D：沒有 hash、#/、舊清單 #/list、已移除的舊分頁 #/ziwu、#/nerves，
+    // 以及不是穴位代碼的未知網址（例如已刪除的穴位），都直接開 3D。
+    const h = parseHash(win.location.hash);
+    if (h) {
       win.history.replaceState(null, '', win.location.pathname + win.location.search);
     }
-    const code = parseHash(win.location.hash);
-    if (code) {
-      // 不是穴位代碼的未知網址（例如已刪除的穴位）：回清單
-      win.history.replaceState(null, '', win.location.pathname + win.location.search);
-    }
-    {
-      detailView.hidden = true;
-      listView.hidden = false;
-      setMode('list');
-      state.explicitView = false;
-      state.fromList = false;
-      state.code = null;
-      doc.title = '經絡穴位｜Oki Reef';
-      listScroll.scrollTop = state.listTop || 0;
+    listView.hidden = true;
+    detailView.hidden = true;
+    rView.hidden = true;
+    state.explicitView = false;
+    if (view3d) {
+      view3d.hidden = false;
+      setMode('3d');
+      enter3d(null);
     }
   }
 
@@ -1924,7 +1950,7 @@ function mount(doc, win) {
     listScroll.scrollTop = 0;
   });
   doc.querySelectorAll('[data-mer-mode]').forEach((b) => b.addEventListener('click', () => {
-    if (listView.hidden) switchTab('points'); // 從經絡規則點回 1 穴位
+    switchTab('3d');
   }));
   if (filterToggle) filterToggle.addEventListener('click', toggleFilterMode);
   let t = 0;
@@ -2006,7 +2032,7 @@ function mount(doc, win) {
       if (isTyping(e.target)) return;
       if (e.key === 'Escape' || e.key === 'Esc') {
         e.preventDefault();
-        leave3dToList();
+        escape3d();
         return;
       }
       if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.shiftKey && active3dCode && card3d && !card3d.hidden) {
@@ -2112,14 +2138,14 @@ function mount(doc, win) {
     state.rulesFromList = true;
     win.location.hash = '#/rules';
   });
-  if (btnList) btnList.addEventListener('click', showListFromToggle);
-  if (btn3d) btn3d.addEventListener('click', () => {
-    if (is3dHash(win.location.hash)) return;
-    // 從清單／經絡規則進 3D：記下可以回到原頁，「◀ 回清單」與 Esc 才回得去原本的捲動位置
-    state.fromList = true;
-    win.location.hash = '#/3d';
+  if (btn3dOpen) btn3dOpen.addEventListener('click', () => {
+    // 上方「3D」分頁：從經絡規則／養生功法切回 3D
+    if (view3d && !view3d.hidden) return;
+    state.fromList = false;
+    if (is3dHash(win.location.hash)) route();
+    else win.location.hash = '#/3d';
   });
-  for (const b of backListBtns3d) b.addEventListener('click', leave3dToList);
+  if (retryBtn3d) retryBtn3d.addEventListener('click', () => win.location.reload());
   if (hairBtn3d) hairBtn3d.addEventListener('click', () => {
     hairOn3d = !hairOn3d;
     hairBtn3d.classList.toggle('is-on', hairOn3d);
@@ -2178,6 +2204,12 @@ function mount(doc, win) {
   if (poseToggleBtn3d) poseToggleBtn3d.addEventListener('click', () => {
     setPosePanelOpen(!!(posePanel3d && posePanel3d.hidden));
   });
+  if (outfitToggleBtn3d) outfitToggleBtn3d.addEventListener('click', () => {
+    const open = !!(outfitPanel3d && outfitPanel3d.hidden);
+    if (open) setPosePanelOpen(false);
+    setOutfitPanelOpen(open);
+  });
+  if (outfitCloseBtn3d) outfitCloseBtn3d.addEventListener('click', () => setOutfitPanelOpen(false));
   if (poseCloseBtn3d) poseCloseBtn3d.addEventListener('click', () => setPosePanelOpen(false));
   for (const sl of poseSliders3d) {
     sl.addEventListener('input', () => {
@@ -2204,6 +2236,139 @@ function mount(doc, win) {
   if (rView) rView.addEventListener('click', (e) => {
     const b = e.target.closest('[data-mer-link]');
     if (b) openMeridianList(b.getAttribute('data-mer-link'));
+  });
+
+
+  /* ── 3D 搜尋：穴名、代碼、症狀（主治）、定位 ── */
+  function close3dSearch(clear) {
+    if (clear && search3dEl) search3dEl.value = '';
+    if (search3dResults) {
+      search3dResults.hidden = true;
+      search3dResults.innerHTML = '';
+    }
+    if (search3dEl) search3dEl.setAttribute('aria-expanded', 'false');
+    if (search3dClear && search3dEl) search3dClear.hidden = !search3dEl.value;
+  }
+
+  function render3dSearch() {
+    if (!search3dEl || !search3dResults || !state.data) return;
+    const q = search3dEl.value;
+    if (search3dClear) search3dClear.hidden = !q;
+    if (!queryTermsSafe(q).length) {
+      close3dSearch(false);
+      return;
+    }
+    const hits = search3dPoints(state.data.points, q, 30);
+    if (!hits.length) {
+      search3dResults.innerHTML = '<li class="mer-3d-search-empty">找不到符合的穴位，換個關鍵字試試。</li>';
+    } else {
+      search3dResults.innerHTML = hits.map((p) => '<li role="option"><button type="button" class="mer-3d-search-item" data-mer-3d-search-code="' + esc(p.code) + '">'
+        + '<span class="mer-3d-search-code">' + esc(p.code) + '</span>'
+        + '<span class="mer-3d-search-name">' + esc(p.name) + '</span>'
+        + '<span class="mer-3d-search-mer">' + esc(p.meridianShort || p.meridian || '') + '</span>'
+        + '<span class="mer-3d-search-fx">' + esc(p.fxLine || p.fx || '') + '</span>'
+        + '</button></li>').join('');
+    }
+    search3dResults.hidden = false;
+    search3dResults.scrollTop = 0;
+    search3dEl.setAttribute('aria-expanded', 'true');
+  }
+
+  function queryTermsSafe(q) {
+    return String(q || '').trim().split(/\s+/).map(normalize).filter(Boolean);
+  }
+
+  /** 從搜尋結果選穴位：收合結果、選取該穴、打開資訊卡，鏡頭平滑飛過去。 */
+  function pick3dSearchResult(code) {
+    const p = state.byCode.get(code);
+    if (!p) return;
+    close3dSearch(true);
+    if (search3dEl) search3dEl.blur();
+    if (view3d && view3d.hidden) return;
+    if (merSel3d) merSel3d.value = p.meridianId || 'all';
+    show3dCard(code);
+    win.history.replaceState(null, '', win.location.pathname + win.location.search + '#/3d/' + encodeURIComponent(code));
+    if (viewer3d && viewer3d.isReady()) {
+      viewer3d.setMeridian(p.meridianId || 'all');
+      viewer3d.focusCode(code, { syncMeridian: false });
+    } else {
+      active3dCode = code;
+    }
+  }
+
+  if (search3dEl) {
+    let st = 0;
+    search3dEl.addEventListener('input', () => {
+      win.clearTimeout(st);
+      st = win.setTimeout(render3dSearch, 60);
+    });
+    search3dEl.addEventListener('focus', () => { if (search3dEl.value.trim()) render3dSearch(); });
+    search3dEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' || e.key === 'Esc') {
+        e.preventDefault();
+        e.stopPropagation();
+        close3dSearch(true);
+        search3dEl.blur();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const first = search3dResults && search3dResults.querySelector('[data-mer-3d-search-code]');
+        if (first) pick3dSearchResult(first.getAttribute('data-mer-3d-search-code'));
+      } else if (e.key === 'ArrowDown' && search3dResults && !search3dResults.hidden) {
+        const first = search3dResults.querySelector('[data-mer-3d-search-code]');
+        if (first) { e.preventDefault(); first.focus(); }
+      }
+    });
+  }
+  if (search3dClear) search3dClear.addEventListener('click', () => {
+    close3dSearch(true);
+    if (search3dEl) search3dEl.focus();
+  });
+  if (search3dResults) {
+    search3dResults.addEventListener('click', (e) => {
+      const b = e.target.closest && e.target.closest('[data-mer-3d-search-code]');
+      if (b) pick3dSearchResult(b.getAttribute('data-mer-3d-search-code'));
+    });
+    // 結果裡按上下鍵移動、Esc 收合
+    search3dResults.addEventListener('keydown', (e) => {
+      const items = Array.from(search3dResults.querySelectorAll('[data-mer-3d-search-code]'));
+      const i = items.indexOf(doc.activeElement);
+      if (e.key === 'ArrowDown' && i >= 0 && i < items.length - 1) { e.preventDefault(); items[i + 1].focus(); }
+      else if (e.key === 'ArrowUp' && i > 0) { e.preventDefault(); items[i - 1].focus(); }
+      else if (e.key === 'ArrowUp' && i === 0 && search3dEl) { e.preventDefault(); search3dEl.focus(); }
+      else if (e.key === 'Escape' || e.key === 'Esc') {
+        e.preventDefault();
+        e.stopPropagation();
+        close3dSearch(true);
+        if (search3dEl) search3dEl.focus();
+      }
+    });
+  }
+  doc.addEventListener('pointerdown', (e) => {
+    if (!search3dResults || search3dResults.hidden) return;
+    const box = $('[data-mer-3d-search-box]');
+    if (box && !box.contains(e.target)) close3dSearch(false);
+  });
+
+  /* ── 回到頂部：經絡規則／養生功法往下捲超過 240px 才顯示 ── */
+  function activeScrollEl() {
+    if (view3d && !view3d.hidden) return null;
+    if (rView && !rView.hidden) return rScroll;
+    if (bView && !bView.hidden) return activeQigongScroll();
+    return null;
+  }
+  function syncToTop() {
+    if (!toTopBtn) return;
+    const el = activeScrollEl();
+    toTopBtn.hidden = !(el && el.scrollTop > 240);
+  }
+  doc.addEventListener('scroll', (e) => {
+    if (e.target && e.target.classList && (e.target.classList.contains('mer-r-scroll') || e.target.classList.contains('mer-list-scroll'))) syncToTop();
+  }, true);
+  if (toTopBtn) toTopBtn.addEventListener('click', () => {
+    const el = activeScrollEl();
+    if (!el) return;
+    if (typeof el.scrollTo === 'function') el.scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' });
+    else el.scrollTop = 0;
   });
 
   win.addEventListener('hashchange', route);
