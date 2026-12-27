@@ -547,17 +547,18 @@ export function isRulesHash(hash) {
   return parseHash(hash) === 'rules';
 }
 
-/** 養生功法分頁：八段錦、易筋經、六字訣、五禽戲由上往下接在同一頁長捲動；網址 #/qigong 開頁首，#/qigong/<功法>、#/baduanjin、#/yijinjing、#/liuzijue、#/wuqinxi 開養生功法並捲到該套功法。 */
-export const QIGONG_TABS = ['baduanjin', 'yijinjing', 'liuzijue', 'wuqinxi'];
-export const QIGONG_LABEL = { baduanjin: '八段錦', yijinjing: '易筋經', liuzijue: '六字訣', wuqinxi: '五禽戲' };
-const QIGONG_HASH = /^(?:qigong(?:\/(baduanjin|yijinjing|liuzijue|wuqinxi))?|(baduanjin|yijinjing|liuzijue|wuqinxi))\/?$/i;
+/** 養生功法分頁：八段錦、易筋經、六字訣、五禽戲、坐式八段錦由上往下接在同一頁長捲動；網址 #/qigong 開頁首，#/qigong/<功法>、#/baduanjin、#/yijinjing、#/liuzijue、#/wuqinxi、#/zuoshi、#/seated-baduanjin 開養生功法並捲到該套功法。 */
+export const QIGONG_TABS = ['baduanjin', 'yijinjing', 'liuzijue', 'wuqinxi', 'zuoshi'];
+export const QIGONG_LABEL = { baduanjin: '八段錦', yijinjing: '易筋經', liuzijue: '六字訣', wuqinxi: '五禽戲', zuoshi: '坐式八段錦' };
+const QIGONG_HASH = /^(?:qigong(?:\/(baduanjin|yijinjing|liuzijue|wuqinxi|zuoshi|seated-baduanjin))?|(baduanjin|yijinjing|liuzijue|wuqinxi|zuoshi|seated-baduanjin))\/?$/i;
 
 /** 養生功法分頁網址：不是養生功法網址回傳 null；#/qigong 回傳 'qigong'（停在頁首），指定功法時回傳該功法代碼。 */
 export function qigongTabFromHash(hash) {
   const h = parseHash(hash);
   const m = h ? QIGONG_HASH.exec(h) : null;
   if (!m) return null;
-  return (m[1] || m[2] || 'qigong').toLowerCase();
+  const set = (m[1] || m[2] || 'qigong').toLowerCase();
+  return set === 'seated-baduanjin' ? 'zuoshi' : set;
 }
 
 /** 養生功法示範影片：點按鈕才在原地載入 youtube-nocookie 內嵌播放器，收合時把 iframe 從 DOM 移除以停止播放。 */
@@ -566,6 +567,7 @@ export const QIGONG_YT_VIDEOS = {
   yijinjing: { id: '3AGco6h3FtM', title: '易筋經完整動作示範影片', url: 'https://youtu.be/3AGco6h3FtM' },
   liuzijue: { id: 'xMwGhbKDdYA', title: '六字訣完整動作示範影片', url: 'https://youtu.be/xMwGhbKDdYA' },
   wuqinxi: { id: 'wm8SreLMYA8', title: '五禽戲完整動作示範影片', url: 'https://youtu.be/wm8SreLMYA8' },
+  zuoshi: { id: 'VNc7PYAdhOU', title: '坐式八段錦示範影片', url: 'https://youtube.com/shorts/VNc7PYAdhOU' },
 };
 export const QIGONG_YT_LABEL_OPEN = '▶ YouTube 示範影片（完整版）';
 export const QIGONG_YT_LABEL_CLOSE = '▼ 收合示範影片';
@@ -577,7 +579,7 @@ export function qigongYoutubeEmbedSrc(id) {
 }
 
 /**
- * 綁定養生功法的四顆示範影片按鈕。回傳 { collapseAll, openSet }：
+ * 綁定養生功法的五顆示範影片按鈕。回傳 { collapseAll, openSet }：
  * collapseAll 收合目前展開的播放器並移除 iframe（離開養生功法分頁時呼叫）。
  */
 export function bindQigongYoutube(doc, win) {
@@ -683,7 +685,7 @@ export function isBaduanjinHash(hash) {
   return parseHash(hash) === 'baduanjin';
 }
 
-/** 養生功法分頁的網址（含八段錦、易筋經、六字訣、五禽戲的舊網址）。 */
+/** 養生功法分頁的網址（含八段錦、易筋經、六字訣、五禽戲、坐式八段錦的舊網址）。 */
 export function isQigongHash(hash) {
   return qigongTabFromHash(hash) !== null;
 }
@@ -1948,7 +1950,7 @@ function mount(doc, win) {
     win.location.hash = '#/3d/m/' + encodeURIComponent(id);
   }
 
-  /* ── 養生功法分頁：八段錦 → 易筋經 → 六字訣 → 五禽戲，同一頁由上往下長捲動 ── */
+  /* ── 養生功法分頁：八段錦 → 易筋經 → 六字訣 → 五禽戲 → 坐式八段錦，同一頁由上往下長捲動 ── */
   let qgShown = false;
   let qgTop = 0;
   let qgLastHash = null;
@@ -1993,9 +1995,9 @@ function mount(doc, win) {
     scrollQigongTo(bScroll.querySelector('[data-bdj-form="' + String(form).replace(/[^0-9]/g, '') + '"]'));
   }
 
-  /** 易筋經一覽／六字訣速查／五禽戲一覽往下跳：捲到該勢／該字訣／該式的說明卡片。 */
+  /** 易筋經一覽／六字訣速查／五禽戲一覽／坐式八段錦一覽往下跳：捲到該勢／該字訣／該式的說明卡片。 */
   function jumpToQigongForm(ref) {
-    const m = /^(yjj|lz|wq):([0-9]{1,2})$/.exec(String(ref || ''));
+    const m = /^(yjj|lz|wq|zs):([0-9]{1,2})$/.exec(String(ref || ''));
     if (!m || !bScroll) return;
     scrollQigongTo(bScroll.querySelector('[data-' + m[1] + '-form="' + m[2] + '"]'));
   }
