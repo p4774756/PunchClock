@@ -2007,14 +2007,6 @@ function mount(doc, win) {
   searchEl.addEventListener('focus', () => shell.setAttribute('data-search', 'on'));
   searchEl.addEventListener('blur', () => shell.removeAttribute('data-search'));
 
-  // 「◀ 首頁」連結回首頁時也記住游標
-  const homeLink = $('[data-mer-home]');
-  if (homeLink) homeLink.addEventListener('click', () => {
-    let store = null;
-    try { store = win.sessionStorage; } catch (e) { /* 略過 */ }
-    rememberHomeCursor(store, 'j');
-  });
-
   if (backListBtn) backListBtn.addEventListener('click', leaveDetail);
   if (jumpPrev) jumpPrev.addEventListener('click', () => stepJump(-1));
   if (jumpNext) jumpNext.addEventListener('click', () => stepJump(1));
