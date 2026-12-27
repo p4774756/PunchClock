@@ -943,6 +943,12 @@ function mount(doc, win) {
   const search3dEl = $('[data-mer-3d-search]');
   const search3dClear = $('[data-mer-3d-search-clear]');
   const search3dResults = $('[data-mer-3d-search-results]');
+  const search3dBox = $('[data-mer-3d-search-box]');
+  const search3dToggle = $('[data-mer-3d-search-toggle]');
+  const search3dCloseBtn = $('[data-mer-3d-search-close]');
+  const viewToggleBtn3d = $('[data-mer-3d-view-toggle]');
+  const viewPanel3d = $('[data-mer-3d-view-panel]');
+  const viewCloseBtn3d = $('[data-mer-3d-view-close]');
   const toTopBtn = $('[data-mer-to-top]');
   const merSel3d = $('[data-mer-3d-meridian]');
   const hairBtn3d = $('[data-mer-3d-hair]');
@@ -1678,6 +1684,8 @@ function mount(doc, win) {
     if (open) {
       setOutfitPanelOpen(false);
       setPosePanelOpen(false);
+      setViewPanelOpen(false);
+      set3dSearchOpen(false);
     }
     layersPanel3d.hidden = !open;
     if (layersToggleBtn3d) {
@@ -1739,9 +1747,46 @@ function mount(doc, win) {
     }
   }
 
+  /* ── OKI-751：視角浮動面板與搜尋浮層；視角／圖層／姿勢／服裝四個面板互斥，搜尋浮層打開時也收合面板 ── */
+  function setViewPanelOpen(open) {
+    if (!viewPanel3d) return;
+    if (open) {
+      if (layersPanel3d && !layersPanel3d.hidden) setLayersPanelOpen(false);
+      setOutfitPanelOpen(false);
+      setPosePanelOpen(false);
+      set3dSearchOpen(false);
+    }
+    viewPanel3d.hidden = !open;
+    if (viewToggleBtn3d) {
+      viewToggleBtn3d.classList.toggle('is-on', !!open);
+      viewToggleBtn3d.setAttribute('aria-expanded', String(!!open));
+    }
+  }
+
+  function set3dSearchOpen(open) {
+    if (!search3dBox) return;
+    if (open) {
+      if (layersPanel3d && !layersPanel3d.hidden) setLayersPanelOpen(false);
+      setOutfitPanelOpen(false);
+      setPosePanelOpen(false);
+      setViewPanelOpen(false);
+    }
+    const wasOpen = !search3dBox.hidden;
+    search3dBox.hidden = !open;
+    if (search3dToggle) {
+      search3dToggle.classList.toggle('is-on', !!open);
+      search3dToggle.setAttribute('aria-expanded', String(!!open));
+    }
+    if (!open && wasOpen) close3dSearch(true);
+  }
+
   function setOutfitPanelOpen(open) {
     if (!outfitPanel3d) return;
     if (open && layersPanel3d && !layersPanel3d.hidden) setLayersPanelOpen(false);
+    if (open) {
+      setViewPanelOpen(false);
+      set3dSearchOpen(false);
+    }
     outfitPanel3d.hidden = !open;
     if (outfitToggleBtn3d) {
       outfitToggleBtn3d.classList.toggle('is-on', !!open);
@@ -1753,6 +1798,10 @@ function mount(doc, win) {
     if (!posePanel3d || !poseToggleBtn3d) return;
     if (open) setOutfitPanelOpen(false); // 姿勢、服裝與圖層面板不同時打開，避免互相遮住
     if (open && layersPanel3d && !layersPanel3d.hidden) setLayersPanelOpen(false);
+    if (open) {
+      setViewPanelOpen(false);
+      set3dSearchOpen(false);
+    }
     posePanel3d.hidden = !open;
     poseToggleBtn3d.classList.toggle('is-on', !!open);
     poseToggleBtn3d.setAttribute('aria-expanded', String(!!open));
@@ -2398,7 +2447,7 @@ function mount(doc, win) {
     hairOn3d = !hairOn3d;
     hairBtn3d.classList.toggle('is-on', hairOn3d);
     hairBtn3d.setAttribute('aria-pressed', String(hairOn3d));
-    hairBtn3d.textContent = hairOn3d ? '頭髮 開' : '頭髮 關';
+    hairBtn3d.textContent = hairOn3d ? '開' : '關';
     if (viewer3d && viewer3d.isReady()) viewer3d.setHairVisible(hairOn3d);
   });
   if (merSel3d) merSel3d.addEventListener('change', () => {
@@ -2459,6 +2508,8 @@ function mount(doc, win) {
     const pBtn = e.target.closest('[data-mer-3d-preset]');
     if (pBtn && viewer3d && viewer3d.isReady()) {
       viewer3d.setPreset(pBtn.getAttribute('data-mer-3d-preset'));
+      for (const b of viewPanel3d ? viewPanel3d.querySelectorAll('[data-mer-3d-preset]') : []) b.classList.toggle('is-on', b === pBtn);
+      setViewPanelOpen(false); // 選好視角就自動收合，手機上比較順手
       return;
     }
     const oBtn = e.target.closest('[data-mer-3d-op-preset]');
@@ -2535,6 +2586,19 @@ function mount(doc, win) {
     setLayersPanelOpen(!!(layersPanel3d && layersPanel3d.hidden));
   });
   if (layersCloseBtn3d) layersCloseBtn3d.addEventListener('click', () => setLayersPanelOpen(false));
+  if (viewToggleBtn3d) viewToggleBtn3d.addEventListener('click', () => {
+    setViewPanelOpen(!!(viewPanel3d && viewPanel3d.hidden));
+  });
+  if (viewCloseBtn3d) viewCloseBtn3d.addEventListener('click', () => setViewPanelOpen(false));
+  if (search3dToggle) search3dToggle.addEventListener('click', () => {
+    const open = !!(search3dBox && search3dBox.hidden);
+    set3dSearchOpen(open);
+    if (open && search3dEl) search3dEl.focus();
+  });
+  if (search3dCloseBtn) search3dCloseBtn.addEventListener('click', () => {
+    set3dSearchOpen(false);
+    if (search3dToggle) search3dToggle.focus();
+  });
   for (const b of skinModeBtns3d) {
     b.addEventListener('click', () => {
       const mode = b.getAttribute('data-mer-3d-skin-mode');
@@ -2622,6 +2686,7 @@ function mount(doc, win) {
     if (!p) return;
     close3dSearch(true);
     if (search3dEl) search3dEl.blur();
+    set3dSearchOpen(false);
     if (view3d && view3d.hidden) return;
     if (merSel3d) merSel3d.value = p.meridianId || 'all';
     show3dCard(code);
@@ -2647,6 +2712,8 @@ function mount(doc, win) {
         e.stopPropagation();
         close3dSearch(true);
         search3dEl.blur();
+        set3dSearchOpen(false);
+        if (search3dToggle) search3dToggle.focus();
       } else if (e.key === 'Enter') {
         e.preventDefault();
         const first = search3dResults && search3dResults.querySelector('[data-mer-3d-search-code]');
@@ -2682,8 +2749,13 @@ function mount(doc, win) {
     });
   }
   doc.addEventListener('pointerdown', (e) => {
+    const box = search3dBox;
+    const inToggle = !!(search3dToggle && e.target instanceof Node && search3dToggle.contains(e.target));
+    if (box && !box.hidden && !box.contains(e.target) && !inToggle) {
+      set3dSearchOpen(false); // 點搜尋浮層以外的地方就收合
+      return;
+    }
     if (!search3dResults || search3dResults.hidden) return;
-    const box = $('[data-mer-3d-search-box]');
     if (box && !box.contains(e.target)) close3dSearch(false);
   });
 
