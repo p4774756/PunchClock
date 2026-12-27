@@ -763,12 +763,6 @@ export function legacyTabMode(hash, search) {
   return null;
 }
 
-/** 回首頁時讓首頁 BBS 選單游標停在 (J) 經絡穴位：離開 /meridian 前寫入，首頁 bbs-nav.js 讀一次就清掉。 */
-export const HOME_CURSOR_KEY = 'bbs-home-cursor';
-export function rememberHomeCursor(storage, key) {
-  try { if (storage) storage.setItem(HOME_CURSOR_KEY, key); } catch (e) { /* 無痕模式或被封鎖 */ }
-}
-
 /* ───────────── 以下是畫面（瀏覽器才跑） ───────────── */
 
 function mount(doc, win) {
@@ -1815,14 +1809,6 @@ function mount(doc, win) {
     }
   }
 
-  /** 回首頁前記下首頁游標要停在 (J)。 */
-  function goHome() {
-    let store = null;
-    try { store = win.sessionStorage; } catch (e) { /* 略過 */ }
-    rememberHomeCursor(store, 'j');
-    win.location.href = '/';
-  }
-
   /* ── #1863 經絡規則頁 ── */
   function enterRules() {
     countEl.textContent = '經絡規則';
@@ -2076,13 +2062,6 @@ function mount(doc, win) {
       const onList = !onDoc && !!listView && !listView.hidden;
       if (isTyping(e.target) || isTyping(doc.activeElement) || overlayOpen()) return;
       const k = e.key;
-      if (onDoc && (k === 'ArrowLeft' || k === 'Left' || k === 'Escape' || k === 'Esc')) {
-        // 經絡規則與八段錦分頁：←／Esc 與清單一樣回首頁
-        if (e.shiftKey) return;
-        e.preventDefault();
-        goHome();
-        return;
-      }
       if (onDoc && docScroll) {
         const rScroll = docScroll;
         const page = Math.max(40, Math.round(rScroll.clientHeight * 0.9));
@@ -2120,12 +2099,6 @@ function mount(doc, win) {
       if (k === '[' || k === ']') { e.preventDefault(); cycleChip(k === ']' ? 1 : -1); return; }
       if ((k === 'm' || k === 'M') && !e.shiftKey) { e.preventDefault(); toggleFilterMode(); return; }
       if (k === '/') { e.preventDefault(); searchEl.focus(); return; }
-      // #1932 穴位清單頁按 ← 回首頁；規則頁、輸入框裡與浮層開著時不動作
-      if (k !== 'ArrowLeft' && k !== 'Left') return;
-      if (e.shiftKey) return;
-      e.preventDefault();
-      goHome();
-      return;
     }
     if (isTyping(e.target)) return;
     if (e.key === 'ArrowRight') goTo(nextBtn.getAttribute('data-code'));
