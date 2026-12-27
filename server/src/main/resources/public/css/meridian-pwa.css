@@ -1120,9 +1120,10 @@ button.mer-qg-yt { font-family: inherit; font-size: inherit; line-height: inheri
 .mer-bdj-card[data-bdj-form] { scroll-margin-top: 0.5rem; }
 @media (pointer: coarse) { .mer-bdj-jump { min-height: 44px; align-items: center; } }
 
-/* ── 養生功法：八段錦 → 易筋經 → 六字訣 → 五禽戲同一頁長捲動，頂端四顆快速跳轉按鈕排成 2×2 ── */
+/* ── 養生功法：八段錦 → 易筋經 → 六字訣 → 五禽戲 → 坐式八段錦同一頁長捲動，頂端五顆快速跳轉按鈕排成 2×2，第五顆坐式八段錦獨佔最後一列 ── */
 .mer-qg-jumpbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; margin: 0 0 0.6rem; }
 .mer-qg-setjump span { color: inherit; font-size: 0.85em; }
+.mer-qg-jumpbar .mer-qg-setjump[data-qg-jump-set="zuoshi"] { grid-column: 1 / -1; }
 .mer-qg-set { display: block; }
 .mer-qg-set + .mer-qg-set { margin-top: 1.1rem; padding-top: 0.8rem; border-top: 2px dashed var(--m-line); }
 .mer-qg-set-title { margin: 0 0 0.5rem; padding: 0.25rem 0.5rem; color: #000; background: var(--m-yellow); font-size: 1.2rem; letter-spacing: 0.12em; }
@@ -1130,4 +1131,4 @@ button.mer-qg-yt { font-family: inherit; font-size: inherit; line-height: inheri
 .mer-lz-qrow[data-qg-jump]:hover, .mer-lz-qrow[data-qg-jump]:focus-visible { background: #001a33; }
 .mer-lz-qrow[data-qg-jump]:focus-visible { outline: 2px dashed var(--m-cyan); outline-offset: -2px; }
 .mer-lz-qarrow { position: absolute; right: 0.45rem; top: 0.35rem; color: var(--m-cyan); font-size: 0.9em; }
-.mer-bdj-card[data-yjj-form], .mer-bdj-card[data-lz-form], .mer-bdj-card[data-wq-form] { scroll-margin-top: 0.5rem; }
+.mer-bdj-card[data-yjj-form], .mer-bdj-card[data-lz-form], .mer-bdj-card[data-wq-form], .mer-bdj-card[data-zs-form] { scroll-margin-top: 0.5rem; }

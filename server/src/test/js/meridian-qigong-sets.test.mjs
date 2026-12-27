@@ -17,6 +17,7 @@ const YT = {
   yijinjing: 'https://youtu.be/3AGco6h3FtM',
   liuzijue: 'https://youtu.be/xMwGhbKDdYA',
   wuqinxi: 'https://youtu.be/wm8SreLMYA8',
+  zuoshi: 'https://youtube.com/shorts/VNc7PYAdhOU',
 };
 
 function cardTitles(html, attr, n) {
@@ -31,7 +32,7 @@ function cardTitles(html, attr, n) {
   return out;
 }
 
-test('養生功法：四套功法各有一顆 YouTube 示範影片按鈕，展開後附在 YouTube 開啟的備用連結', () => {
+test('養生功法：五套功法各有一顆 YouTube 示範影片按鈕，展開後附在 YouTube 開啟的備用連結', () => {
   const html = read('meridian.html');
   for (const [set, url] of Object.entries(YT)) {
     const re = new RegExp('<button type="button" class="[^"]*mer-qg-yt" data-qg-yt="' + set + '" data-qg-yt-video="' + url.split('/').pop() + '" aria-expanded="false"[^>]*>▶ YouTube 示範影片（完整版）</button><a class="mer-qg-yt-ext" href="' + url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '" target="_blank" rel="noopener noreferrer"[^>]*>在 YouTube 開啟 ↗</a>.*?<span class="mer-qg-yt-meta">[^<]+｜[^<]+</span>');
@@ -40,7 +41,7 @@ test('養生功法：四套功法各有一顆 YouTube 示範影片按鈕，展�
     const at = html.indexOf('data-qg-yt="' + set + '"');
     assert.ok(panel >= 0 && at > panel, set + ' 的連結應在該套功法區塊內');
   }
-  assert.equal((html.match(/data-qg-yt="/g) || []).length, 4);
+  assert.equal((html.match(/data-qg-yt="/g) || []).length, 5);
   const links = [...html.matchAll(/href="(https:\/\/(?:youtu\.be|(?:www\.)?youtube\.com)\/[^"]*)"/g)].map((m) => m[1]);
   assert.deepEqual(links.sort(), Object.values(YT).sort());
   for (const u of links) assert.doesNotMatch(u, /[?&]si=/, '不保留分享追蹤參數');
@@ -53,16 +54,17 @@ test('養生功法：易筋經 12 勢與六字訣 6 訣的卡片名稱與順序�
   cardTitles(html, 'lz', 6).forEach((t, i) => assert.ok(t.endsWith(LZ[i]), t));
 });
 
-test('養生功法：八段錦、易筋經、六字訣、五禽戲由上往下接在同一頁，頂端有四顆快速跳轉按鈕，沒有子分頁切換', () => {
+test('養生功法：八段錦、易筋經、六字訣、五禽戲由上往下接在同一頁，頂端有五顆快速跳轉按鈕，沒有子分頁切換', () => {
   const html = read('meridian.html');
   const js = read('js/meridian-pwa.js');
   const view = html.slice(html.indexOf('data-mer-baduanjin-view'), html.indexOf('data-mer-3d-view'));
-  const order = ['id="qigong-baduanjin"', 'id="qigong-yijinjing"', 'id="qigong-liuzijue"', 'id="qigong-wuqinxi"'].map((k) => view.indexOf(k));
-  assert.ok(order[0] > 0 && order[0] < order[1] && order[1] < order[2] && order[2] < order[3], '順序：八段錦 → 易筋經 → 六字訣 → 五禽戲');
+  const order = ['id="qigong-baduanjin"', 'id="qigong-yijinjing"', 'id="qigong-liuzijue"', 'id="qigong-wuqinxi"', 'id="qigong-zuoshi"'].map((k) => view.indexOf(k));
+  assert.ok(order[0] > 0 && order[0] < order[1] && order[1] < order[2] && order[2] < order[3] && order[3] < order[4], '順序：八段錦 → 易筋經 → 六字訣 → 五禽戲 → 坐式八段錦');
   assert.ok(view.indexOf('mer-qg-jumpbar') > 0 && view.indexOf('mer-qg-jumpbar') < order[0], '快速跳轉列在八段錦之前');
   assert.deepEqual([...view.matchAll(/data-qg-jump-set="([a-z]+)">([^<]+)<span aria-hidden="true">↓<\/span>/g)].map((m) => [m[1], m[2].trim()]),
-    [['baduanjin', '八段錦'], ['yijinjing', '易筋經'], ['liuzijue', '六字訣'], ['wuqinxi', '五禽戲']]);
-  // 四顆快速跳轉按鈕排成 2×2，390px 手機寬度不會擠壓換行
+    [['baduanjin', '八段錦'], ['yijinjing', '易筋經'], ['liuzijue', '六字訣'], ['wuqinxi', '五禽戲'], ['zuoshi', '坐式八段錦']]);
+  // 五顆快速跳轉按鈕排成 2×2，第五顆坐式八段錦獨佔最後一列，390px 手機寬度不會擠壓換行或留下落單空隙
+  assert.match(read('css/meridian-pwa.css'), /\.mer-qg-jumpbar \.mer-qg-setjump\[data-qg-jump-set="zuoshi"\] \{ grid-column: 1 \/ -1; \}/);
   assert.match(read('css/meridian-pwa.css'), /\.mer-qg-jumpbar \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
   // 只有一個捲動區，四套功法都在裡面，沒有 hidden 子面板
   assert.equal((view.match(/class="mer-r-scroll"/g) || []).length, 1);
@@ -76,15 +78,31 @@ test('養生功法：八段錦、易筋經、六字訣、五禽戲由上往下�
   // 五禽戲十式一覽 10 式都可往下跳到對應說明卡片
   assert.deepEqual([...view.matchAll(/data-qg-jump="wq:([0-9]+)"/g)].map((m) => Number(m[1])), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   for (let i = 1; i <= 10; i++) assert.ok(view.includes('data-wq-form="' + i + '"'), '五禽戲第 ' + i + ' 式卡片');
-  assert.match(js, /\/\^\(yjj\|lz\|wq\):/);
+  assert.match(js, /\/\^\(yjj\|lz\|wq\|zs\):/);
   const wqOverview = view.slice(view.indexOf('五禽戲十式一覽'), view.indexOf('data-qg-yt="wuqinxi"'));
   assert.deepEqual([...wqOverview.matchAll(/<span class="mer-bdj-jump-text">([^<]+)<\/span>/g)].map((m) => m[1]),
     ['虎舉（虎戲）', '虎撲（虎戲）', '鹿抵（鹿戲）', '鹿奔（鹿戲）', '熊運（熊戲）', '熊晃（熊戲）', '猿提（猿戲）', '猿摘（猿戲）', '鳥伸（鳥戲）', '鳥飛（鳥戲）']);
   assert.match(view, /<h2 class="mer-qg-set-title">五禽戲<\/h2>/);
   assert.match(view, /《五禽戲》第18節 五禽戲完整動作訓練【學國學網】｜感謝訂閱學國學網/);
+  // 坐式八段錦八式一覽 8 式都可往下跳到對應說明卡片，名稱依示範影片封面的八式
+  assert.deepEqual([...view.matchAll(/data-qg-jump="zs:([0-9]+)"/g)].map((m) => Number(m[1])), [1, 2, 3, 4, 5, 6, 7, 8]);
+  for (let i = 1; i <= 8; i++) assert.ok(view.includes('data-zs-form="' + i + '"'), '坐式八段錦第 ' + i + ' 式卡片');
+  assert.ok(view.includes('data-zs-form="prep"') && view.includes('data-zs-form="end"'), '坐式八段錦預備勢與收勢');
+  const zsOverview = view.slice(view.indexOf('坐式八段錦八式一覽'), view.indexOf('data-qg-yt="zuoshi"'));
+  assert.deepEqual([...zsOverview.matchAll(/<span class="mer-bdj-jump-text">([^<]+)<\/span><span class="mer-bdj-jump-arrow" aria-hidden="true">↓<\/span>/g)].map((m) => m[1]),
+    ['扣齒鳴鼓', '微撼天柱', '掌抱崑崙', '扭轉轆轤', '托天按頂', '俯身攀足', '磨掌盤腿', '搖身晃海']);
+  assert.match(zsOverview, /class="mer-bdj-poem mer-yjj-list mer-wq-list/);
+  assert.match(view, /<h2 class="mer-qg-set-title">坐式八段錦<\/h2>/);
+  assert.match(view, /<span class="mer-qg-yt-meta">坐式八段錦鍛鍊。｜華夏氣功傳承<\/span>/);
+  const zs = view.slice(view.indexOf('id="qigong-zuoshi"'));
+  for (const label of ['練習要點', '預備勢', '收勢', '對應經絡／功效', '動作要領', '呼吸吐納', '關聯經絡']) assert.ok(zs.includes(label), '坐式八段錦 ' + label);
+  const allowed = new Set(['GV', 'CV', 'BL', 'KI', 'GB', 'ST', 'SP', 'LU', 'HT', 'PC', 'LR', 'TE']);
+  const zsMers = [...zs.matchAll(/data-qg-meridian="([A-Z]+)"/g)].map((m) => m[1]);
+  assert.ok(zsMers.length >= 16);
+  for (const m of zsMers) assert.ok(allowed.has(m), '坐式八段錦關聯經絡 ' + m);
   assert.equal((view.match(/data-bdj-jump="[1-8]"/g) || []).length, 8);
   assert.doesNotMatch(view, /僅供學習參考/, '內容區不重複免責文字');
-  assert.match(read('meridian-sw.js'), /meridian-v73-/);
+  assert.match(read('meridian-sw.js'), /meridian-v74-/);
 });
 
 test('養生功法：3D 動作示範已移除，穴位 3D 模型與手動姿勢保留', () => {
@@ -112,6 +130,6 @@ test('養生功法：3D 動作示範已移除，穴位 3D 模型與手動姿勢�
   // 舊的示範網址導回對應的養生功法子分頁
   assert.match(pwa, /#\\\/3d\\\/\(baduanjin\|yijinjing\|liuzijue\|wuqinxi\)/);
   assert.doesNotMatch(html, /打卡/);
-  assert.match(read('meridian-sw.js'), /meridian-v73-/);
+  assert.match(read('meridian-sw.js'), /meridian-v74-/);
   assert.match(read('meridian-sw.js'), /MODEL_CACHE = 'meridian-model-v18'/);
 });
