@@ -547,10 +547,10 @@ export function isRulesHash(hash) {
   return parseHash(hash) === 'rules';
 }
 
-/** 養生功法分頁：八段錦、易筋經、六字訣由上往下接在同一頁長捲動；網址 #/qigong 開頁首，#/qigong/<功法>、#/baduanjin、#/yijinjing、#/liuzijue 開養生功法並捲到該套功法。 */
-export const QIGONG_TABS = ['baduanjin', 'yijinjing', 'liuzijue'];
-export const QIGONG_LABEL = { baduanjin: '八段錦', yijinjing: '易筋經', liuzijue: '六字訣' };
-const QIGONG_HASH = /^(?:qigong(?:\/(baduanjin|yijinjing|liuzijue))?|(baduanjin|yijinjing|liuzijue))\/?$/i;
+/** 養生功法分頁：八段錦、易筋經、六字訣、五禽戲由上往下接在同一頁長捲動；網址 #/qigong 開頁首，#/qigong/<功法>、#/baduanjin、#/yijinjing、#/liuzijue、#/wuqinxi 開養生功法並捲到該套功法。 */
+export const QIGONG_TABS = ['baduanjin', 'yijinjing', 'liuzijue', 'wuqinxi'];
+export const QIGONG_LABEL = { baduanjin: '八段錦', yijinjing: '易筋經', liuzijue: '六字訣', wuqinxi: '五禽戲' };
+const QIGONG_HASH = /^(?:qigong(?:\/(baduanjin|yijinjing|liuzijue|wuqinxi))?|(baduanjin|yijinjing|liuzijue|wuqinxi))\/?$/i;
 
 /** 養生功法分頁網址：不是養生功法網址回傳 null；#/qigong 回傳 'qigong'（停在頁首），指定功法時回傳該功法代碼。 */
 export function qigongTabFromHash(hash) {
@@ -565,6 +565,7 @@ export const QIGONG_YT_VIDEOS = {
   baduanjin: { id: 'acgew9JEH1c', title: '八段錦完整動作示範影片', url: 'https://youtu.be/acgew9JEH1c' },
   yijinjing: { id: '3AGco6h3FtM', title: '易筋經完整動作示範影片', url: 'https://youtu.be/3AGco6h3FtM' },
   liuzijue: { id: 'xMwGhbKDdYA', title: '六字訣完整動作示範影片', url: 'https://youtu.be/xMwGhbKDdYA' },
+  wuqinxi: { id: 'wm8SreLMYA8', title: '五禽戲完整動作示範影片', url: 'https://youtu.be/wm8SreLMYA8' },
 };
 export const QIGONG_YT_LABEL_OPEN = '▶ YouTube 示範影片（完整版）';
 export const QIGONG_YT_LABEL_CLOSE = '▼ 收合示範影片';
@@ -576,7 +577,7 @@ export function qigongYoutubeEmbedSrc(id) {
 }
 
 /**
- * 綁定養生功法的三顆示範影片按鈕。回傳 { collapseAll, openSet }：
+ * 綁定養生功法的四顆示範影片按鈕。回傳 { collapseAll, openSet }：
  * collapseAll 收合目前展開的播放器並移除 iframe（離開養生功法分頁時呼叫）。
  */
 export function bindQigongYoutube(doc, win) {
@@ -682,7 +683,7 @@ export function isBaduanjinHash(hash) {
   return parseHash(hash) === 'baduanjin';
 }
 
-/** 養生功法分頁的網址（含八段錦、易筋經、六字訣的舊網址）。 */
+/** 養生功法分頁的網址（含八段錦、易筋經、六字訣、五禽戲的舊網址）。 */
 export function isQigongHash(hash) {
   return qigongTabFromHash(hash) !== null;
 }
@@ -1947,7 +1948,7 @@ function mount(doc, win) {
     win.location.hash = '#/3d/m/' + encodeURIComponent(id);
   }
 
-  /* ── 養生功法分頁：八段錦 → 易筋經 → 六字訣，同一頁由上往下長捲動 ── */
+  /* ── 養生功法分頁：八段錦 → 易筋經 → 六字訣 → 五禽戲，同一頁由上往下長捲動 ── */
   let qgShown = false;
   let qgTop = 0;
   let qgLastHash = null;
@@ -1992,9 +1993,9 @@ function mount(doc, win) {
     scrollQigongTo(bScroll.querySelector('[data-bdj-form="' + String(form).replace(/[^0-9]/g, '') + '"]'));
   }
 
-  /** 易筋經一覽／六字訣速查往下跳：捲到該勢／該字訣的說明卡片。 */
+  /** 易筋經一覽／六字訣速查／五禽戲一覽往下跳：捲到該勢／該字訣／該式的說明卡片。 */
   function jumpToQigongForm(ref) {
-    const m = /^(yjj|lz):([0-9]{1,2})$/.exec(String(ref || ''));
+    const m = /^(yjj|lz|wq):([0-9]{1,2})$/.exec(String(ref || ''));
     if (!m || !bScroll) return;
     scrollQigongTo(bScroll.querySelector('[data-' + m[1] + '-form="' + m[2] + '"]'));
   }
@@ -2018,7 +2019,7 @@ function mount(doc, win) {
   function route() {
     if (!state.data) return;
     applyLegacyTab();
-    const oldDemo = /^#\/3d\/(baduanjin|yijinjing|liuzijue)(?:\/|$)/i.exec(String(win.location.hash || ''));
+    const oldDemo = /^#\/3d\/(baduanjin|yijinjing|liuzijue|wuqinxi)(?:\/|$)/i.exec(String(win.location.hash || ''));
     if (oldDemo) {
       // 舊的養生功法 3D 示範網址改導回該套功法的子分頁（示範已改為 YouTube 連結）
       win.location.replace(win.location.pathname + win.location.search + '#/' + oldDemo[1].toLowerCase());

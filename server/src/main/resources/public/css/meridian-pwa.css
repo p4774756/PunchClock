@@ -1112,14 +1112,16 @@ button.mer-qg-yt { font-family: inherit; font-size: inherit; line-height: inheri
 }
 .mer-bdj-jump-text { flex: 1; min-width: 0; text-decoration: underline; text-decoration-style: dotted; text-decoration-color: var(--m-cyan); text-underline-offset: 0.2em; }
 .mer-bdj-jump-arrow { flex: none; color: var(--m-cyan); font-size: 0.85em; }
+/* 五禽戲一覽：文字只佔本身寬度，點狀底線不會延伸到 ↓ 前面看起來像刪節號 */
+.mer-wq-list .mer-bdj-jump-text { flex: 0 1 auto; }
 .mer-bdj-jump:hover, .mer-bdj-jump:focus-visible { background: #001a33; }
 .mer-bdj-jump:active { background: #0000aa; color: #fff; }
 .mer-bdj-jump:focus-visible { outline: 2px dashed var(--m-cyan); outline-offset: -2px; }
 .mer-bdj-card[data-bdj-form] { scroll-margin-top: 0.5rem; }
 @media (pointer: coarse) { .mer-bdj-jump { min-height: 44px; align-items: center; } }
 
-/* ── 養生功法：八段錦 → 易筋經 → 六字訣同一頁長捲動，頂端三顆快速跳轉按鈕 ── */
-.mer-qg-jumpbar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; margin: 0 0 0.6rem; }
+/* ── 養生功法：八段錦 → 易筋經 → 六字訣 → 五禽戲同一頁長捲動，頂端四顆快速跳轉按鈕排成 2×2 ── */
+.mer-qg-jumpbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; margin: 0 0 0.6rem; }
 .mer-qg-setjump span { color: inherit; font-size: 0.85em; }
 .mer-qg-set { display: block; }
 .mer-qg-set + .mer-qg-set { margin-top: 1.1rem; padding-top: 0.8rem; border-top: 2px dashed var(--m-line); }
@@ -1128,4 +1130,4 @@ button.mer-qg-yt { font-family: inherit; font-size: inherit; line-height: inheri
 .mer-lz-qrow[data-qg-jump]:hover, .mer-lz-qrow[data-qg-jump]:focus-visible { background: #001a33; }
 .mer-lz-qrow[data-qg-jump]:focus-visible { outline: 2px dashed var(--m-cyan); outline-offset: -2px; }
 .mer-lz-qarrow { position: absolute; right: 0.45rem; top: 0.35rem; color: var(--m-cyan); font-size: 0.9em; }
-.mer-bdj-card[data-yjj-form], .mer-bdj-card[data-lz-form] { scroll-margin-top: 0.5rem; }
+.mer-bdj-card[data-yjj-form], .mer-bdj-card[data-lz-form], .mer-bdj-card[data-wq-form] { scroll-margin-top: 0.5rem; }
