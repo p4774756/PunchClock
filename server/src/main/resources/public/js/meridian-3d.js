@@ -4,6 +4,41 @@ import { GLTFLoader } from './vendor/GLTFLoader.js';
 const MODEL_URL = '/meridian-data/model/meridian-white-bikini-v18.glb';
 const COORDS_URL = '/meridian-data/acupoints-3d.json';
 const SKIN_BIND_URL = '/meridian-data/acupoints-3d-skin-v16.json';
+export const ANATOMY_URLS = Object.freeze({
+  skeleton: '/meridian-data/model/anatomy-skeleton-v1.glb',
+  organs: '/meridian-data/model/anatomy-organs-v1.glb',
+});
+export const SKIN_MODES = Object.freeze(['opaque', 'translucent', 'hidden']);
+export const DEFAULT_SKIN_MODE = 'opaque';
+export const TRANSLUCENT_SKIN_OPACITY = 0.28;
+
+export function normalizeSkinMode(val) {
+  return typeof val === 'string' && SKIN_MODES.includes(val) ? val : DEFAULT_SKIN_MODE;
+}
+
+export function isAnatomyModeActive(state) {
+  if (!state || typeof state !== 'object') return false;
+  return Boolean(state.skeleton || state.organs || normalizeSkinMode(state.skin) !== 'opaque');
+}
+
+export function nextAnatomyLayerState(prev, patch) {
+  const cur = {
+    skin: normalizeSkinMode(prev && prev.skin),
+    skeleton: Boolean(prev && prev.skeleton),
+    organs: Boolean(prev && prev.organs),
+  };
+  const p = patch && typeof patch === 'object' ? patch : {};
+  const next = {
+    skin: p.skin !== undefined ? normalizeSkinMode(p.skin) : cur.skin,
+    skeleton: p.skeleton !== undefined ? Boolean(p.skeleton) : cur.skeleton,
+    organs: p.organs !== undefined ? Boolean(p.organs) : cur.organs,
+  };
+  const turnedOnLayer = (!cur.skeleton && next.skeleton) || (!cur.organs && next.organs);
+  if (turnedOnLayer && p.skin === undefined && next.skin === 'opaque') {
+    next.skin = 'translucent';
+  }
+  return next;
+}
 
 export const OUTFIT_DEFS = Object.freeze([
   Object.freeze({ id: 'dress',    label: '洋裝',     meshes: Object.freeze(['Human.coverup_dress']) }),
@@ -577,6 +612,14 @@ export function createMeridian3DViewer(opts) {
   let underwearStyle = DEFAULT_UNDERWEAR_STYLE;
   let underwearStrapMeshes = [];
   let hairVisible = true;
+  let skinSurfaceMeshes = [];
+  let skinFaceDetailMeshes = [];
+  let anatomyState = { skin: DEFAULT_SKIN_MODE, skeleton: false, organs: false };
+  let anatomyActive = false;
+  const anatomyGroup = new THREE.Group();
+  anatomyGroup.name = 'AnatomyLayers';
+  const anatomyModels = { skeleton: null, organs: null };
+  const anatomyLoading = { skeleton: null, organs: null };
   let poseState = clampPoseState(POSE_PRESETS.neutral);
   const _tv0 = new THREE.Vector3();
   const _tv1 = new THREE.Vector3();
@@ -704,7 +747,7 @@ export function createMeridian3DViewer(opts) {
   }
 
   function syncCoverupVisibility() {
-    const show = coverupOpacity > 0.005;
+    const show = !anatomyActive && coverupOpacity > 0.005;
     for (const cm of coverupMeshes) {
       const oId = cm.userData && cm.userData.outfitId;
       const isMatch = !oId || oId === activeOutfit;
@@ -756,6 +799,8 @@ export function createMeridian3DViewer(opts) {
     outfitMeshMap = new Map();
     hairMeshes = [];
     bodyMeshes = [];
+    skinSurfaceMeshes = [];
+    skinFaceDetailMeshes = [];
     skinnedMeshes = [];
     skinPrimByMat = new Map();
     const skinRoughMap = createMicroSkinNoiseCanvas();
@@ -833,6 +878,7 @@ export function createMeridian3DViewer(opts) {
           clearcoatRoughness: isNail ? 0.20 : 0.54,
         });
         if (/human\.body$/.test(nl)) bodyMeshes.push(o);
+        skinSurfaceMeshes.push(o);
       } else if (/lips/.test(nl)) {
         // 自然唇：柔霧玫瑰裸粉，低反光
         o.material = new THREE.MeshPhysicalMaterial({
@@ -849,6 +895,7 @@ export function createMeridian3DViewer(opts) {
           sheenColor: new THREE.Color(0xf2b4ae),
           sheenRoughness: 0.62,
         });
+        skinSurfaceMeshes.push(o);
       } else if (/bikini_clear_strap/.test(nl)) {
         underwearStrapMeshes.push(o);
         // 透明 TPU 肩帶：低不透明度＋高光澤清漆層＋不寫深度，露出下方肩部穴位
@@ -1001,6 +1048,7 @@ export function createMeridian3DViewer(opts) {
           envMapIntensity: 0.30,
         });
         o.renderOrder = 1;
+        skinFaceDetailMeshes.push(o);
       } else if (/high-poly|eye/.test(nl)) {
         o.material = new THREE.MeshPhysicalMaterial({
           name: m.name,
@@ -1012,6 +1060,7 @@ export function createMeridian3DViewer(opts) {
           clearcoatRoughness: 0.02,
           envMapIntensity: 1.35,
         });
+        skinFaceDetailMeshes.push(o);
       }
     });
   }
@@ -1117,7 +1166,7 @@ export function createMeridian3DViewer(opts) {
   }
 
   function applySkeletonPose(nextPose) {
-    poseState = clampPoseState(nextPose);
+    poseState = anatomyActive ? clampPoseState(POSE_PRESETS.neutral) : clampPoseState(nextPose);
     if (!model || boneMap.size === 0) {
       if (typeof onPoseChange === 'function') onPoseChange(Object.assign({}, poseState));
       return;
@@ -1951,7 +2000,7 @@ export function createMeridian3DViewer(opts) {
 
   function setHairVisible(v) {
     hairVisible = !!v;
-    for (const hm of hairMeshes) hm.visible = hairVisible;
+    for (const hm of hairMeshes) hm.visible = !anatomyActive && hairVisible;
     renderOnce();
   }
 
@@ -2249,6 +2298,7 @@ export function createMeridian3DViewer(opts) {
       if (disposed) return;
       model = gltf.scene;
       scene.add(model);
+      scene.add(anatomyGroup);
       applyV16Materials(model);
       captureRestSkeleton(model);
       applyCoverupOpacity(coverupOpacity);
@@ -2359,9 +2409,11 @@ export function createMeridian3DViewer(opts) {
   function applyUnderwearVisibility() {
     for (const um of underwearMeshes) {
       um.visible = ((um.userData && um.userData.underwearStyle) || 'classic') === underwearStyle;
+      if (anatomyActive) um.visible = false;
     }
     const def = UNDERWEAR_STYLES.find((s) => s.id === underwearStyle) || UNDERWEAR_STYLES[0];
     for (const sm of underwearStrapMeshes) sm.visible = !!def.straps;
+    if (anatomyActive) for (const sm of underwearStrapMeshes) sm.visible = false;
   }
 
   function setUnderwearStyle(id) {
@@ -2381,6 +2433,113 @@ export function createMeridian3DViewer(opts) {
     underwearFabric = normalizeUnderwearFabric(id);
     applyUnderwearStyle();
     return underwearFabric;
+  }
+
+  function applySkinMode() {
+    const mode = anatomyState.skin;
+    for (const sm of skinSurfaceMeshes) {
+      if (mode === 'hidden') {
+        sm.visible = false;
+      } else if (mode === 'translucent') {
+        sm.visible = true;
+        if (sm.material) {
+          sm.material.transparent = true;
+          sm.material.opacity = TRANSLUCENT_SKIN_OPACITY;
+          sm.material.depthWrite = false;
+          sm.material.needsUpdate = true;
+        }
+        sm.renderOrder = 2;
+      } else {
+        sm.visible = true;
+        if (sm.material) {
+          sm.material.transparent = false;
+          sm.material.opacity = 1.0;
+          sm.material.depthWrite = true;
+          sm.material.needsUpdate = true;
+        }
+        sm.renderOrder = 0;
+      }
+    }
+    for (const fm of skinFaceDetailMeshes) {
+      fm.visible = mode === 'opaque';
+    }
+  }
+
+  function ensureAnatomyModel(kind) {
+    if (anatomyModels[kind]) return Promise.resolve(anatomyModels[kind]);
+    if (anatomyLoading[kind]) return anatomyLoading[kind];
+    const url = ANATOMY_URLS[kind];
+    if (!url) return Promise.reject(new Error('Unknown anatomy layer: ' + kind));
+    const loader = new GLTFLoader();
+    anatomyLoading[kind] = new Promise((resolve, reject) => {
+      loader.load(
+        url,
+        (gltf) => {
+          if (disposed) { resolve(null); return; }
+          const root = gltf.scene;
+          root.name = 'Anatomy_' + kind;
+          root.traverse((o) => {
+            if (!o.isMesh) return;
+            o.castShadow = false;
+            o.receiveShadow = false;
+            o.renderOrder = 0;
+            if (o.material) {
+              o.material.transparent = false;
+              o.material.opacity = 1.0;
+              o.material.depthWrite = true;
+              o.material.needsUpdate = true;
+            }
+          });
+          anatomyModels[kind] = root;
+          anatomyGroup.add(root);
+          resolve(root);
+        },
+        undefined,
+        reject
+      );
+    }).finally(() => {
+      anatomyLoading[kind] = null;
+    });
+    return anatomyLoading[kind];
+  }
+
+  async function setAnatomyLayers(patch) {
+    const next = nextAnatomyLayerState(anatomyState, patch);
+    const wasActive = anatomyActive;
+    anatomyState = next;
+    anatomyActive = isAnatomyModeActive(anatomyState);
+
+    if (anatomyActive && !wasActive) {
+      applySkeletonPose(POSE_PRESETS.neutral);
+    }
+    syncCoverupVisibility();
+    applyUnderwearVisibility();
+    for (const hm of hairMeshes) hm.visible = !anatomyActive && hairVisible;
+    applySkinMode();
+
+    const loads = [];
+    if (anatomyState.skeleton && !anatomyModels.skeleton) loads.push(ensureAnatomyModel('skeleton'));
+    if (anatomyState.organs && !anatomyModels.organs) loads.push(ensureAnatomyModel('organs'));
+    if (loads.length > 0) {
+      renderOnce();
+      try {
+        await Promise.all(loads);
+      } catch (err) {
+        if (anatomyState.skeleton && !anatomyModels.skeleton) anatomyState.skeleton = false;
+        if (anatomyState.organs && !anatomyModels.organs) anatomyState.organs = false;
+        anatomyActive = isAnatomyModeActive(anatomyState);
+        syncCoverupVisibility();
+        applyUnderwearVisibility();
+        for (const hm of hairMeshes) hm.visible = !anatomyActive && hairVisible;
+        applySkinMode();
+        renderOnce();
+        throw err;
+      }
+    }
+    if (anatomyModels.skeleton) anatomyModels.skeleton.visible = anatomyState.skeleton;
+    if (anatomyModels.organs) anatomyModels.organs.visible = anatomyState.organs;
+    renderOnce();
+    return Object.assign({}, anatomyState, { active: anatomyActive });
   }
 
   function dispose() {
@@ -2422,6 +2581,8 @@ export function createMeridian3DViewer(opts) {
     },
     getPose: () => Object.assign({}, poseState),
     setHairVisible,
+    setAnatomyLayers,
+    getAnatomyLayers: () => Object.assign({}, anatomyState, { active: anatomyActive }),
     getCoverupOpacity: () => coverupOpacity,
     setMeridian,
     /** 這次切換是否需要（尚未建好的）裸身表面加速結構：只有中立姿勢、且該經絡線尚未快取時才需要。 */
@@ -2450,6 +2611,7 @@ export function createMeridian3DViewer(opts) {
       visibleUnderwearMeshes: underwearMeshes.filter((m) => m.visible).map((m) => m.name),
       strapsVisible: underwearStrapMeshes.some((m) => m.visible),
       pose: Object.assign({}, poseState),
+      anatomy: Object.assign({}, anatomyState, { active: anatomyActive }),
     }),
     dispose,
   };

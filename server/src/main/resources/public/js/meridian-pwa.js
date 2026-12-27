@@ -953,6 +953,15 @@ function mount(doc, win) {
   const poseToggleBtn3d = $('[data-mer-3d-pose-toggle]');
   const posePanel3d = $('[data-mer-3d-pose-panel]');
   const poseCloseBtn3d = $('[data-mer-3d-pose-close]');
+  const layersToggleBtn3d = $('[data-mer-3d-layers-toggle]');
+  const layersPanel3d = $('[data-mer-3d-layers-panel]');
+  const layersCloseBtn3d = $('[data-mer-3d-layers-close]');
+  const skinModeBtns3d = Array.from(doc.querySelectorAll('[data-mer-3d-skin-mode]'));
+  const anatomyBtns3d = Array.from(doc.querySelectorAll('[data-mer-3d-anatomy]'));
+  const anatomyHint3d = $('[data-mer-3d-anatomy-hint]');
+  const anatomyStatus3d = $('[data-mer-3d-anatomy-status]');
+  const poseLockNote3d = $('[data-mer-3d-pose-lock-note]');
+  let anatomyState3d = { skin: 'opaque', skeleton: false, organs: false, active: false };
   const posePresetBtns3d = Array.from(doc.querySelectorAll('[data-mer-3d-pose-preset]'));
   const poseSliders3d = Array.from(doc.querySelectorAll('[data-mer-3d-pose-slider]'));
   let activeOutfit3d = 'dress';
@@ -1664,8 +1673,75 @@ function mount(doc, win) {
     }
   }
 
+  function setLayersPanelOpen(open) {
+    if (!layersPanel3d) return;
+    if (open) {
+      setOutfitPanelOpen(false);
+      setPosePanelOpen(false);
+    }
+    layersPanel3d.hidden = !open;
+    if (layersToggleBtn3d) {
+      layersToggleBtn3d.classList.toggle('is-on', !!open || !!anatomyState3d.active);
+      layersToggleBtn3d.setAttribute('aria-expanded', String(!!open));
+    }
+  }
+
+  function updateAnatomyUI(next) {
+    if (next) anatomyState3d = Object.assign({}, anatomyState3d, next);
+    const active = Boolean(anatomyState3d.skeleton || anatomyState3d.organs || anatomyState3d.skin !== 'opaque');
+    anatomyState3d.active = active;
+    for (const b of skinModeBtns3d) {
+      const on = b.getAttribute('data-mer-3d-skin-mode') === anatomyState3d.skin;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
+    for (const b of anatomyBtns3d) {
+      const k = b.getAttribute('data-mer-3d-anatomy');
+      const on = !!anatomyState3d[k];
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
+    if (anatomyHint3d) anatomyHint3d.hidden = !active;
+    if (layersToggleBtn3d) {
+      const panelOpen = !!(layersPanel3d && !layersPanel3d.hidden);
+      layersToggleBtn3d.classList.toggle('is-on', panelOpen || active);
+    }
+    if (poseLockNote3d) poseLockNote3d.hidden = !active;
+    for (const sl of poseSliders3d) sl.disabled = active;
+    for (const b of posePresetBtns3d) b.disabled = active;
+    if (active) updatePoseUI(POSE_PRESETS_3D.neutral);
+  }
+
+  async function applyAnatomyPatch3d(patch, loadingLabel) {
+    if (anatomyStatus3d && loadingLabel) {
+      anatomyStatus3d.textContent = loadingLabel;
+      anatomyStatus3d.hidden = false;
+    }
+    try {
+      if (viewer3d && typeof viewer3d.setAnatomyLayers === 'function') {
+        const res = await viewer3d.setAnatomyLayers(patch);
+        updateAnatomyUI(res);
+      } else {
+        updateAnatomyUI(patch);
+      }
+      if (anatomyStatus3d) {
+        anatomyStatus3d.textContent = '';
+        anatomyStatus3d.hidden = true;
+      }
+    } catch (err) {
+      if (anatomyStatus3d) {
+        anatomyStatus3d.textContent = '解剖模型載入失敗，請確認網路連線後重試。';
+        anatomyStatus3d.hidden = false;
+      }
+      if (viewer3d && typeof viewer3d.getAnatomyLayers === 'function') {
+        updateAnatomyUI(viewer3d.getAnatomyLayers());
+      }
+    }
+  }
+
   function setOutfitPanelOpen(open) {
     if (!outfitPanel3d) return;
+    if (open && layersPanel3d && !layersPanel3d.hidden) setLayersPanelOpen(false);
     outfitPanel3d.hidden = !open;
     if (outfitToggleBtn3d) {
       outfitToggleBtn3d.classList.toggle('is-on', !!open);
@@ -1675,7 +1751,8 @@ function mount(doc, win) {
 
   function setPosePanelOpen(open) {
     if (!posePanel3d || !poseToggleBtn3d) return;
-    if (open) setOutfitPanelOpen(false); // 姿勢與服裝面板不同時打開，避免互相遮住
+    if (open) setOutfitPanelOpen(false); // 姿勢、服裝與圖層面板不同時打開，避免互相遮住
+    if (open && layersPanel3d && !layersPanel3d.hidden) setLayersPanelOpen(false);
     posePanel3d.hidden = !open;
     poseToggleBtn3d.classList.toggle('is-on', !!open);
     poseToggleBtn3d.setAttribute('aria-expanded', String(!!open));
@@ -2454,6 +2531,24 @@ function mount(doc, win) {
   });
   if (outfitCloseBtn3d) outfitCloseBtn3d.addEventListener('click', () => setOutfitPanelOpen(false));
   if (poseCloseBtn3d) poseCloseBtn3d.addEventListener('click', () => setPosePanelOpen(false));
+  if (layersToggleBtn3d) layersToggleBtn3d.addEventListener('click', () => {
+    setLayersPanelOpen(!!(layersPanel3d && layersPanel3d.hidden));
+  });
+  if (layersCloseBtn3d) layersCloseBtn3d.addEventListener('click', () => setLayersPanelOpen(false));
+  for (const b of skinModeBtns3d) {
+    b.addEventListener('click', () => {
+      const mode = b.getAttribute('data-mer-3d-skin-mode');
+      applyAnatomyPatch3d({ skin: mode });
+    });
+  }
+  for (const b of anatomyBtns3d) {
+    b.addEventListener('click', () => {
+      const kind = b.getAttribute('data-mer-3d-anatomy');
+      const nextOn = !anatomyState3d[kind];
+      const label = nextOn ? (kind === 'skeleton' ? '骨骼載入中…' : '臟腑載入中…') : '';
+      applyAnatomyPatch3d({ [kind]: nextOn }, label);
+    });
+  }
   for (const sl of poseSliders3d) {
     sl.addEventListener('input', () => {
       const k = sl.getAttribute('data-mer-3d-pose-slider');
