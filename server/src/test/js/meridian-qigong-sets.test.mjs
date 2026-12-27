@@ -30,10 +30,10 @@ function cardTitles(html, attr, n) {
   return out;
 }
 
-test('養生功法：三套功法各有一個 YouTube 示範影片連結，並在新分頁開啟', () => {
+test('養生功法：三套功法各有一顆 YouTube 示範影片按鈕，展開後附在 YouTube 開啟的備用連結', () => {
   const html = read('meridian.html');
   for (const [set, url] of Object.entries(YT)) {
-    const re = new RegExp('<a class="[^"]*mer-qg-yt" href="' + url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '" target="_blank" rel="noopener noreferrer" data-qg-yt="' + set + '">▶ YouTube 示範影片（完整版）</a><span class="mer-qg-yt-meta">[^<]+｜[^<]+</span>');
+    const re = new RegExp('<button type="button" class="[^"]*mer-qg-yt" data-qg-yt="' + set + '" data-qg-yt-video="' + url.split('/').pop() + '" aria-expanded="false"[^>]*>▶ YouTube 示範影片（完整版）</button><a class="mer-qg-yt-ext" href="' + url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '" target="_blank" rel="noopener noreferrer"[^>]*>在 YouTube 開啟 ↗</a>.*?<span class="mer-qg-yt-meta">[^<]+｜[^<]+</span>');
     assert.match(html, re, set);
     const panel = html.indexOf('data-qg-panel="' + set + '"');
     const at = html.indexOf('data-qg-yt="' + set + '"');
@@ -72,7 +72,7 @@ test('養生功法：八段錦、易筋經、六字訣由上往下接在同一�
   assert.deepEqual([...view.matchAll(/data-qg-jump="lz:([0-9]+)"/g)].map((m) => Number(m[1])), [1, 2, 3, 4, 5, 6]);
   assert.equal((view.match(/data-bdj-jump="[1-8]"/g) || []).length, 8);
   assert.doesNotMatch(view, /僅供學習參考/, '內容區不重複免責文字');
-  assert.match(read('meridian-sw.js'), /meridian-v71-/);
+  assert.match(read('meridian-sw.js'), /meridian-v72-/);
 });
 
 test('養生功法：3D 動作示範已移除，穴位 3D 模型與手動姿勢保留', () => {
@@ -100,6 +100,6 @@ test('養生功法：3D 動作示範已移除，穴位 3D 模型與手動姿勢�
   // 舊的示範網址導回對應的養生功法子分頁
   assert.match(pwa, /#\\\/3d\\\/\(baduanjin\|yijinjing\|liuzijue\)/);
   assert.doesNotMatch(html, /打卡/);
-  assert.match(read('meridian-sw.js'), /meridian-v71-/);
+  assert.match(read('meridian-sw.js'), /meridian-v72-/);
   assert.match(read('meridian-sw.js'), /MODEL_CACHE = 'meridian-model-v18'/);
 });
