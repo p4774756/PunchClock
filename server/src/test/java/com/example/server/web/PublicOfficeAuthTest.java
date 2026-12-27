@@ -66,7 +66,8 @@ public class PublicOfficeAuthTest {
         assertFalse(body.contains("private-team"));
         assertFalse(body.contains("three.module"));
         assertFalse(body.contains("meridian-page"));
-        assertTrue("#1811 首頁經絡入口", body.contains("href=\"/meridian\">經絡穴位</a>"));
+        assertFalse("首頁不再列出經絡入口", body.contains("/meridian"));
+        assertFalse("首頁不再列出經絡入口", body.contains("經絡穴位"));
         assertFalse(body.contains("lab-office"));
         assertFalse(body.contains("tasksBoard"));
         assertFalse(body.contains("downloadBoard"));

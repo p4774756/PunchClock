@@ -1040,6 +1040,8 @@ test('回首頁游標：從 /meridian 按 ← 或點「◀ 首頁」會記住 (J
   assert.equal(store.get(bbs.HOME_CURSOR_KEY), 'j');
   assert.equal(bbs.takeHomeCursor(storage, keys), 2, '回到首頁停在 (J) 經絡穴位');
   assert.equal(bbs.takeHomeCursor(storage, keys), -1, '只套用一次，之後重新整理回 (D)');
+  mer.rememberHomeCursor(storage, 'j');
+  assert.equal(bbs.takeHomeCursor(storage, ['d', 'c']), -1, '首頁 (J) 已移除：記下的 j 對不到項目，游標維持預設 (D)');
   store.set(bbs.HOME_CURSOR_KEY, 'zz');
   assert.equal(bbs.takeHomeCursor(storage, keys), -1);
   assert.equal(bbs.takeHomeCursor(null, keys), -1);
