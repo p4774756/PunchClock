@@ -520,6 +520,8 @@ button { font: inherit; }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  min-width: 0;
+  max-width: 100%;
   gap: 0.4rem;
   padding: 0.4rem 0.55rem;
   background: #070a0f;
@@ -917,12 +919,16 @@ button { font: inherit; }
   }
   .mer-3d-angles {
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
     overflow-x: auto;
     flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
     gap: 0.2rem;
     padding-bottom: 1px;
   }
   .mer-3d-angles .mer-3d-chip {
+    flex: 0 0 auto;
     padding: 0.26rem 0.36rem;
     font-size: 0.74rem;
     white-space: nowrap;
@@ -1056,6 +1062,33 @@ button.mer-qg-yt { font-family: inherit; font-size: inherit; line-height: inheri
   -webkit-overflow-scrolling: touch;
 }
 .mer-3d-outfit-panel .mer-3d-outfit-label { min-width: 5.2em; }
+
+/* ── 解剖圖層面板（沿用姿勢／服裝半透明浮動樣式） ── */
+.mer-3d-layers-panel { display: flex; flex-direction: column; gap: 0.4rem; }
+.mer-3d-layers-panel .mer-3d-outfit-label { min-width: 3em; }
+.mer-3d-layers-panel .mer-3d-outfit-chips { flex-wrap: wrap; }
+.mer-3d-layers-hint {
+  margin: 0;
+  font-size: 0.74rem;
+  color: var(--m-cyan, #67e8f9);
+  line-height: 1.35;
+}
+.mer-3d-layers-status {
+  margin: 0;
+  font-size: 0.74rem;
+  color: var(--m-yellow, #fde047);
+  line-height: 1.35;
+}
+.mer-3d-layers-credit {
+  margin: 0.1rem 0 0;
+  font-size: 0.68rem;
+  opacity: 0.85;
+}
+.mer-3d-pose-lock-note {
+  margin: 0 0 0.35rem;
+  font-size: 0.74rem;
+  color: var(--m-cyan, #67e8f9);
+}
 .mer-3d-swatch-row { flex-wrap: wrap; row-gap: 0.3rem; }
 .mer-3d-swatches { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.42rem; padding: 3px 2px; }
 .mer-3d-swatch {
