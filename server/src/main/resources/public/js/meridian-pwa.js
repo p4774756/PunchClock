@@ -547,15 +547,17 @@ export function isRulesHash(hash) {
   return parseHash(hash) === 'rules';
 }
 
-/** 八段錦分頁的網址 #/baduanjin；舊的養生功法網址 #/qigong、#/qigong/<功法>、#/yijinjing、#/liuzijue 也一律開八段錦。 */
-export const QIGONG_TABS = ['baduanjin'];
-export const QIGONG_LABEL = { baduanjin: '八段錦' };
-const LEGACY_QIGONG_HASH = /^(?:qigong(?:\/(?:baduanjin|yijinjing|liuzijue))?|baduanjin|yijinjing|liuzijue)\/?$/i;
+/** 養生功法分頁：八段錦、易筋經、六字訣由上往下接在同一頁長捲動；網址 #/qigong 開頁首，#/qigong/<功法>、#/baduanjin、#/yijinjing、#/liuzijue 開養生功法並捲到該套功法。 */
+export const QIGONG_TABS = ['baduanjin', 'yijinjing', 'liuzijue'];
+export const QIGONG_LABEL = { baduanjin: '八段錦', yijinjing: '易筋經', liuzijue: '六字訣' };
+const QIGONG_HASH = /^(?:qigong(?:\/(baduanjin|yijinjing|liuzijue))?|(baduanjin|yijinjing|liuzijue))\/?$/i;
 
-/** 八段錦分頁網址：是八段錦（含舊養生功法網址）回傳 'baduanjin'，不是則回傳 null。 */
+/** 養生功法分頁網址：不是養生功法網址回傳 null；#/qigong 回傳 'qigong'（停在頁首），指定功法時回傳該功法代碼。 */
 export function qigongTabFromHash(hash) {
   const h = parseHash(hash);
-  return h && LEGACY_QIGONG_HASH.test(h) ? 'baduanjin' : null;
+  const m = h ? QIGONG_HASH.exec(h) : null;
+  if (!m) return null;
+  return (m[1] || m[2] || 'qigong').toLowerCase();
 }
 
 /** 八段錦分頁的網址 #/baduanjin。 */
@@ -563,7 +565,7 @@ export function isBaduanjinHash(hash) {
   return parseHash(hash) === 'baduanjin';
 }
 
-/** 八段錦分頁的網址（含舊的養生功法網址）。 */
+/** 養生功法分頁的網址（含八段錦、易筋經、六字訣的舊網址）。 */
 export function isQigongHash(hash) {
   return qigongTabFromHash(hash) !== null;
 }
@@ -1071,11 +1073,11 @@ function mount(doc, win) {
     state.cursor = i;
   }
 
-  /** 切換上方分頁：points（穴位）回清單並保留目前的依經絡／依部位篩選，rules 開經絡規則頁，qigong 開八段錦。 */
+  /** 切換上方分頁：points（穴位）回清單並保留目前的依經絡／依部位篩選，rules 開經絡規則頁，qigong 開養生功法。 */
   function switchTab(tab) {
     if (tab === 'qigong' || tab === 'baduanjin') {
       if (bView && !bView.hidden) return;
-      win.location.hash = '#/baduanjin';
+      win.location.hash = '#/qigong';
       return;
     }
     if (tab === 'rules') {
@@ -1448,7 +1450,7 @@ function mount(doc, win) {
     syncTabs();
   }
 
-  /** 共用頂部分頁列：3D／經絡規則／八段錦，依目前畫面標示目前分頁。 */
+  /** 共用頂部分頁列：3D／經絡規則／養生功法，依目前畫面標示目前分頁。 */
   const tabsEl = $('[data-mer-tabs]') || $('.mer-mode');
   function syncTabs() {
     const mode = shell.getAttribute('data-mode');
@@ -1828,40 +1830,66 @@ function mount(doc, win) {
     win.location.hash = '#/3d/m/' + encodeURIComponent(id);
   }
 
-  /* ── 八段錦分頁 ── */
+  /* ── 養生功法分頁：八段錦 → 易筋經 → 六字訣，同一頁由上往下長捲動 ── */
   let qgShown = false;
   let qgTop = 0;
+  let qgLastHash = null;
 
-  function showQigongTab(reenter) {
-    countEl.textContent = '八段錦';
-    doc.title = '八段錦｜經絡穴位';
-    if (bScroll && reenter) bScroll.scrollTop = qgTop;
-  }
-
-  function enterBaduanjin() {
-    const reenter = !qgShown;
-    qgShown = true;
-    showQigongTab(reenter);
-  }
-
-  /** 八段錦口訣往下跳：把該式說明卡片捲到捲動區頂端（卡片本身留一點上緣空隙）。 */
-  function jumpToBaduanjinForm(form) {
-    if (!bScroll) return;
-    const card = bScroll.querySelector('[data-bdj-form="' + String(form).replace(/[^0-9]/g, '') + '"]');
-    if (!card) return;
-    const top = card.getBoundingClientRect().top - bScroll.getBoundingClientRect().top + bScroll.scrollTop - 6;
+  /** 把養生功法捲動區裡的某個元素平滑捲到頂端（留一點上緣空隙）。 */
+  function scrollQigongTo(el) {
+    if (!bScroll || !el) return;
+    const top = el.getBoundingClientRect().top - bScroll.getBoundingClientRect().top + bScroll.scrollTop - 6;
     const target = Math.max(0, top);
     if (typeof bScroll.scrollTo === 'function') bScroll.scrollTo({ top: target, behavior: reduceMotion() ? 'auto' : 'smooth' });
     else bScroll.scrollTop = target;
   }
 
+  function qigongSetEl(set) {
+    return bScroll && QIGONG_TABS.includes(set) ? bScroll.querySelector('#qigong-' + set) : null;
+  }
+
+  function showQigongTab(tab, reenter) {
+    countEl.textContent = '養生功法';
+    doc.title = '養生功法｜經絡穴位';
+    if (!bScroll) return;
+    const hash = String(win.location.hash || '');
+    const hashChanged = qgLastHash !== hash;
+    qgLastHash = hash;
+    if (QIGONG_TABS.includes(tab)) {
+      // 網址指定某一套功法：捲到該套功法的開頭
+      if (reenter || hashChanged) scrollQigongTo(qigongSetEl(tab));
+    } else if (reenter) {
+      bScroll.scrollTop = qgTop;
+    }
+  }
+
+  function enterBaduanjin(tab) {
+    const reenter = !qgShown;
+    qgShown = true;
+    showQigongTab(tab, reenter);
+  }
+
+  /** 八段錦口訣往下跳：把該式說明卡片捲到捲動區頂端（卡片本身留一點上緣空隙）。 */
+  function jumpToBaduanjinForm(form) {
+    if (!bScroll) return;
+    scrollQigongTo(bScroll.querySelector('[data-bdj-form="' + String(form).replace(/[^0-9]/g, '') + '"]'));
+  }
+
+  /** 易筋經一覽／六字訣速查往下跳：捲到該勢／該字訣的說明卡片。 */
+  function jumpToQigongForm(ref) {
+    const m = /^(yjj|lz):([0-9]{1,2})$/.exec(String(ref || ''));
+    if (!m || !bScroll) return;
+    scrollQigongTo(bScroll.querySelector('[data-' + m[1] + '-form="' + m[2] + '"]'));
+  }
+
   function leaveBaduanjin() {
     if (bScroll) qgTop = bScroll.scrollTop;
     qgShown = false;
+    qgLastHash = null;
     bView.hidden = true;
   }
 
-  /** 八段錦捲動區（鍵盤捲動用）。 */
+  /** 養生功法捲動區（鍵盤捲動用）。 */
   function activeQigongScroll() {
     return bScroll;
   }
@@ -1898,7 +1926,7 @@ function mount(doc, win) {
       rView.hidden = true;
       bView.hidden = false;
       setMode('qigong');
-      enterBaduanjin();
+      enterBaduanjin(qgTab);
       return;
     }
     if (bView && !bView.hidden) leaveBaduanjin();
@@ -2118,9 +2146,9 @@ function mount(doc, win) {
   }
   const bdjOpen = $('[data-mer-qigong-open]');
   if (bdjOpen) bdjOpen.addEventListener('click', () => {
-    // 點上方「八段錦」
+    // 點上方「養生功法」
     if (bView && !bView.hidden) return;
-    win.location.hash = '#/baduanjin';
+    win.location.hash = '#/qigong';
   });
   if (bView) bView.addEventListener('click', (e) => {
     const jump = e.target.closest && e.target.closest('[data-bdj-jump]');
@@ -2128,9 +2156,27 @@ function mount(doc, win) {
       jumpToBaduanjinForm(jump.getAttribute('data-bdj-jump'));
       return;
     }
+    const setJump = e.target.closest && e.target.closest('[data-qg-jump-set]');
+    if (setJump) {
+      scrollQigongTo(qigongSetEl(setJump.getAttribute('data-qg-jump-set')));
+      return;
+    }
+    const formJump = e.target.closest && e.target.closest('[data-qg-jump]');
+    if (formJump) {
+      jumpToQigongForm(formJump.getAttribute('data-qg-jump'));
+      return;
+    }
     const a = e.target.closest && e.target.closest('[data-qg-meridian]');
     // 從養生功法點關聯經絡進 3D：記下可以回到原頁，「◀ 回清單」與 Esc 會回到原本子分頁的捲動位置
     if (a) state.fromList = true;
+  });
+  if (bView) bView.addEventListener('keydown', (e) => {
+    // 六字訣速查列可用 Enter／空白鍵往下跳到該字訣說明
+    if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+    const row = e.target && e.target.closest && e.target.closest('[data-qg-jump][role="button"]');
+    if (!row) return;
+    e.preventDefault();
+    jumpToQigongForm(row.getAttribute('data-qg-jump'));
   });
   const rulesOpen = $('[data-mer-rules-open]');
   if (rulesOpen) rulesOpen.addEventListener('click', () => {
