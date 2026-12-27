@@ -93,6 +93,8 @@ public class HomeRoutesTest {
         // 左上「◀ 首頁」連結已移除
         assertFalse(html.contains("◀ 首頁"));
         assertFalse(html.contains("data-mer-home"));
+        // 鍵盤 ← 回首頁與底部「回首頁」提示也已移除
+        assertFalse(html.contains("回首頁"));
         assertTrue(html.contains("<strong class=\"mer-title\">經絡穴位</strong>"));
         assertTrue(html.contains("rel=\"manifest\" href=\"/meridian.webmanifest\""));
         assertTrue(html.contains("name=\"viewport\""));
@@ -139,7 +141,7 @@ public class HomeRoutesTest {
         assertTrue(sw.headers().firstValue("content-type").orElse("").contains("javascript"));
         assertFalse(sw.body().contains("{{"));
         assertTrue(sw.body().contains("/meridian-data/acupoints.json"));
-        assertTrue("快取升版", sw.body().contains("meridian-v69-"));
+        assertTrue("快取升版", sw.body().contains("meridian-v70-"));
 
         for (String icon : new String[] {"/meridian-icon-192.png", "/meridian-icon-512.png",
                 "/meridian-icon-maskable-512.png", "/meridian-apple-touch-icon.png"}) {
