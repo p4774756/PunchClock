@@ -16,7 +16,7 @@ test('解剖圖層常數與體表模式正規化', () => {
   assert.equal(mod.DEFAULT_SKIN_MODE, 'opaque');
   assert.equal(mod.TRANSLUCENT_SKIN_OPACITY, 0.28);
   assert.equal(mod.ANATOMY_URLS.muscles, '/meridian-data/model/anatomy-muscles-v1.glb');
-  assert.equal(mod.ANATOMY_URLS.skeleton, '/meridian-data/model/anatomy-skeleton-v1.glb');
+  assert.equal(mod.ANATOMY_URLS.skeleton, '/meridian-data/model/anatomy-skeleton-v2.glb');
   assert.equal(mod.ANATOMY_URLS.organs, '/meridian-data/model/anatomy-organs-v1.glb');
 
   for (const ok of ['opaque', 'translucent', 'hidden']) {
@@ -74,7 +74,7 @@ test('meridian.html 包含圖層按鈕、體表／骨骼／臟腑控制、固定
   assert.ok(html.includes('解剖圖層固定於自然站姿'));
   assert.ok(html.includes('href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html"'));
   assert.ok(html.includes('target="_blank" rel="noopener noreferrer">BodyParts3D, © The Database Center for Life Science (CC BY 4.0)</a>'));
-  assert.match(read('meridian-sw.js'), /meridian-v78-/);
+  assert.match(read('meridian-sw.js'), /meridian-v79-/);
 });
 
 test('meridian-sw.js 將解剖 GLB 模型納入 MODEL_CACHE 按需快取', () => {
@@ -84,13 +84,13 @@ test('meridian-sw.js 將解剖 GLB 模型納入 MODEL_CACHE 按需快取', () =>
   const fn = new Function(sw.slice(start, end + 1) + '; return isModelAsset;')();
   assert.equal(fn('/meridian-data/model/meridian-white-bikini-v18.glb'), true);
   assert.equal(fn('/meridian-data/model/anatomy-muscles-v1.glb'), true);
-  assert.equal(fn('/meridian-data/model/anatomy-skeleton-v1.glb'), true);
+  assert.equal(fn('/meridian-data/model/anatomy-skeleton-v2.glb'), true);
   assert.equal(fn('/meridian-data/model/anatomy-organs-v1.glb'), true);
   assert.equal(fn('/meridian-data/acupoints-3d.json'), false);
 });
 
 test('骨骼與臟腑 GLB 模型檔存在、格式有效且體積合理', () => {
-  for (const rel of ['meridian-data/model/anatomy-muscles-v1.glb', 'meridian-data/model/anatomy-skeleton-v1.glb', 'meridian-data/model/anatomy-organs-v1.glb']) {
+  for (const rel of ['meridian-data/model/anatomy-muscles-v1.glb', 'meridian-data/model/anatomy-skeleton-v2.glb', 'meridian-data/model/anatomy-organs-v1.glb']) {
     const full = join(publicRoot, rel);
     assert.equal(existsSync(full), true, rel + ' 應存在');
     const st = statSync(full);
