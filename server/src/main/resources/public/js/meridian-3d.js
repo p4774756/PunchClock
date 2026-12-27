@@ -5,6 +5,7 @@ const MODEL_URL = '/meridian-data/model/meridian-white-bikini-v18.glb';
 const COORDS_URL = '/meridian-data/acupoints-3d.json';
 const SKIN_BIND_URL = '/meridian-data/acupoints-3d-skin-v16.json';
 export const ANATOMY_URLS = Object.freeze({
+  muscles: '/meridian-data/model/anatomy-muscles-v1.glb',
   skeleton: '/meridian-data/model/anatomy-skeleton-v1.glb',
   organs: '/meridian-data/model/anatomy-organs-v1.glb',
 });
@@ -18,22 +19,24 @@ export function normalizeSkinMode(val) {
 
 export function isAnatomyModeActive(state) {
   if (!state || typeof state !== 'object') return false;
-  return Boolean(state.skeleton || state.organs || normalizeSkinMode(state.skin) !== 'opaque');
+  return Boolean(state.muscles || state.skeleton || state.organs || normalizeSkinMode(state.skin) !== 'opaque');
 }
 
 export function nextAnatomyLayerState(prev, patch) {
   const cur = {
     skin: normalizeSkinMode(prev && prev.skin),
+    muscles: Boolean(prev && prev.muscles),
     skeleton: Boolean(prev && prev.skeleton),
     organs: Boolean(prev && prev.organs),
   };
   const p = patch && typeof patch === 'object' ? patch : {};
   const next = {
     skin: p.skin !== undefined ? normalizeSkinMode(p.skin) : cur.skin,
+    muscles: p.muscles !== undefined ? Boolean(p.muscles) : cur.muscles,
     skeleton: p.skeleton !== undefined ? Boolean(p.skeleton) : cur.skeleton,
     organs: p.organs !== undefined ? Boolean(p.organs) : cur.organs,
   };
-  const turnedOnLayer = (!cur.skeleton && next.skeleton) || (!cur.organs && next.organs);
+  const turnedOnLayer = (!cur.muscles && next.muscles) || (!cur.skeleton && next.skeleton) || (!cur.organs && next.organs);
   if (turnedOnLayer && p.skin === undefined && next.skin === 'opaque') {
     next.skin = 'translucent';
   }
@@ -614,12 +617,12 @@ export function createMeridian3DViewer(opts) {
   let hairVisible = true;
   let skinSurfaceMeshes = [];
   let skinFaceDetailMeshes = [];
-  let anatomyState = { skin: DEFAULT_SKIN_MODE, skeleton: false, organs: false };
+  let anatomyState = { skin: DEFAULT_SKIN_MODE, muscles: false, skeleton: false, organs: false };
   let anatomyActive = false;
   const anatomyGroup = new THREE.Group();
   anatomyGroup.name = 'AnatomyLayers';
-  const anatomyModels = { skeleton: null, organs: null };
-  const anatomyLoading = { skeleton: null, organs: null };
+  const anatomyModels = { muscles: null, skeleton: null, organs: null };
+  const anatomyLoading = { muscles: null, skeleton: null, organs: null };
   let poseState = clampPoseState(POSE_PRESETS.neutral);
   const _tv0 = new THREE.Vector3();
   const _tv1 = new THREE.Vector3();
@@ -2518,6 +2521,7 @@ export function createMeridian3DViewer(opts) {
     applySkinMode();
 
     const loads = [];
+    if (anatomyState.muscles && !anatomyModels.muscles) loads.push(ensureAnatomyModel('muscles'));
     if (anatomyState.skeleton && !anatomyModels.skeleton) loads.push(ensureAnatomyModel('skeleton'));
     if (anatomyState.organs && !anatomyModels.organs) loads.push(ensureAnatomyModel('organs'));
     if (loads.length > 0) {
@@ -2525,6 +2529,7 @@ export function createMeridian3DViewer(opts) {
       try {
         await Promise.all(loads);
       } catch (err) {
+        if (anatomyState.muscles && !anatomyModels.muscles) anatomyState.muscles = false;
         if (anatomyState.skeleton && !anatomyModels.skeleton) anatomyState.skeleton = false;
         if (anatomyState.organs && !anatomyModels.organs) anatomyState.organs = false;
         anatomyActive = isAnatomyModeActive(anatomyState);
@@ -2536,6 +2541,7 @@ export function createMeridian3DViewer(opts) {
         throw err;
       }
     }
+    if (anatomyModels.muscles) anatomyModels.muscles.visible = anatomyState.muscles;
     if (anatomyModels.skeleton) anatomyModels.skeleton.visible = anatomyState.skeleton;
     if (anatomyModels.organs) anatomyModels.organs.visible = anatomyState.organs;
     renderOnce();

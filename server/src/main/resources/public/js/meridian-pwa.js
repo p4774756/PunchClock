@@ -961,7 +961,7 @@ function mount(doc, win) {
   const anatomyHint3d = $('[data-mer-3d-anatomy-hint]');
   const anatomyStatus3d = $('[data-mer-3d-anatomy-status]');
   const poseLockNote3d = $('[data-mer-3d-pose-lock-note]');
-  let anatomyState3d = { skin: 'opaque', skeleton: false, organs: false, active: false };
+  let anatomyState3d = { skin: 'opaque', muscles: false, skeleton: false, organs: false, active: false };
   const posePresetBtns3d = Array.from(doc.querySelectorAll('[data-mer-3d-pose-preset]'));
   const poseSliders3d = Array.from(doc.querySelectorAll('[data-mer-3d-pose-slider]'));
   let activeOutfit3d = 'dress';
@@ -1688,7 +1688,7 @@ function mount(doc, win) {
 
   function updateAnatomyUI(next) {
     if (next) anatomyState3d = Object.assign({}, anatomyState3d, next);
-    const active = Boolean(anatomyState3d.skeleton || anatomyState3d.organs || anatomyState3d.skin !== 'opaque');
+    const active = Boolean(anatomyState3d.muscles || anatomyState3d.skeleton || anatomyState3d.organs || anatomyState3d.skin !== 'opaque');
     anatomyState3d.active = active;
     for (const b of skinModeBtns3d) {
       const on = b.getAttribute('data-mer-3d-skin-mode') === anatomyState3d.skin;
@@ -2545,7 +2545,7 @@ function mount(doc, win) {
     b.addEventListener('click', () => {
       const kind = b.getAttribute('data-mer-3d-anatomy');
       const nextOn = !anatomyState3d[kind];
-      const label = nextOn ? (kind === 'skeleton' ? '骨骼載入中…' : '臟腑載入中…') : '';
+      const label = nextOn ? (kind === 'muscles' ? '肌肉載入中…' : (kind === 'skeleton' ? '骨骼載入中…' : '臟腑載入中…')) : '';
       applyAnatomyPatch3d({ [kind]: nextOn }, label);
     });
   }
