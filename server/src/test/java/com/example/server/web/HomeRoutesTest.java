@@ -76,8 +76,12 @@ public class HomeRoutesTest {
                 "downloadBoard", "SKLbaby.jar", "{{"}) {
             assertFalse("首頁不該再有：" + gone, body.contains(gone));
         }
-        // #1811 首頁 BBS 入口換成經絡穴位
-        assertTrue(body.contains("href=\"/meridian\">經絡穴位</a>"));
+        // 首頁的 (J) 經絡穴位入口已移除；/meridian 頁面本身仍可直接用網址開啟
+        assertFalse(body.contains("/meridian"));
+        assertFalse(body.contains("經絡穴位"));
+        assertFalse(body.contains("data-bbs-key=\"j\""));
+        assertFalse(body.contains("(J)"));
+        assertEquals(200, get("/meridian").statusCode());
     }
 
     @Test
@@ -86,6 +90,10 @@ public class HomeRoutesTest {
         assertEquals(200, page.statusCode());
         String html = page.body();
         assertTrue(html.contains("<title>經絡穴位｜Oki Reef</title>"));
+        // 左上「◀ 首頁」連結已移除
+        assertFalse(html.contains("◀ 首頁"));
+        assertFalse(html.contains("data-mer-home"));
+        assertTrue(html.contains("<strong class=\"mer-title\">經絡穴位</strong>"));
         assertTrue(html.contains("rel=\"manifest\" href=\"/meridian.webmanifest\""));
         assertTrue(html.contains("name=\"viewport\""));
         assertTrue(html, html.matches("(?s).*src=\"/js/v-[^\"/]+/meridian-pwa\\.js\".*"));
@@ -131,7 +139,7 @@ public class HomeRoutesTest {
         assertTrue(sw.headers().firstValue("content-type").orElse("").contains("javascript"));
         assertFalse(sw.body().contains("{{"));
         assertTrue(sw.body().contains("/meridian-data/acupoints.json"));
-        assertTrue("快取升版", sw.body().contains("meridian-v68-"));
+        assertTrue("快取升版", sw.body().contains("meridian-v69-"));
 
         for (String icon : new String[] {"/meridian-icon-192.png", "/meridian-icon-512.png",
                 "/meridian-icon-maskable-512.png", "/meridian-apple-touch-icon.png"}) {

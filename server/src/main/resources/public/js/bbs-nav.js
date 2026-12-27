@@ -1,7 +1,7 @@
 /**
- * #1712 首頁 BBS 選單：游標列（↑／↓ 移動）、Enter／→ 進入、D/C/J 快速鍵、底部狀態列時鐘。
+ * #1712 首頁 BBS 選單：游標列（↑／↓ 移動）、Enter／→ 進入、D/C 快速鍵、底部狀態列時鐘。
  * #1932 左側重複的 (A) 關於站長已移除，第一項是 (D)。
- * (M) 寫信給站長已移除，選單只剩 (D)／(C)／(J)。
+ * (M) 寫信給站長已移除，選單只剩 (D)／(C)；首頁的 (J) 經絡穴位入口也已移除（/meridian 頁面本身仍可直接用網址開啟）。
  * 彈窗（下載、主控台）開著或焦點在輸入框時不攔截按鍵；Esc 由 site-modal.js 處理。
  * 滑鼠與觸控本來就能直接點整列（連結撐滿該列），這裡只負責游標列反白與鍵盤。
  */
@@ -64,7 +64,7 @@ export function mountBbsMenu(opts) {
   const keys = items.map((li) => String(li.getAttribute('data-bbs-key') || '').toLowerCase());
   const isModalOpen = o.isModalOpen || (() => !!topModal());
   let active = Math.max(0, items.findIndex((li) => li.classList.contains('is-active')));
-  // 從經絡穴位（← 或「◀ 首頁」）回到首頁時，游標停在 (J) 經絡穴位；一般造訪首頁仍停在 (D)
+  // 首頁 (J) 已移除：從 /meridian 回來時記下的 j 對不到任何項目，游標維持預設 (D)
   const returned = takeHomeCursor(o.storage !== undefined ? o.storage : safeSession(win), keys);
   if (returned >= 0) active = returned;
 

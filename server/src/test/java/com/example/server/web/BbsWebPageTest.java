@@ -127,11 +127,13 @@ public class BbsWebPageTest {
 
     @Test
     public void homepageNoLongerLinksToBbsButPageStays() throws Exception {
-        // #1811 首頁入口換成經絡；/bbs 頁與 /ws/bbs（桌面 BBS 外掛也用）照舊
+        // #1811 首頁不再有 BBS 入口；之後首頁的經絡入口也移除；/bbs 頁與 /ws/bbs（桌面 BBS 外掛也用）照舊
         String home = get("/").body();
         assertFalse(home.contains("href=\"/bbs\""));
         assertFalse(home.contains("data-bbs-key=\"b\""));
-        assertTrue(home.contains("<a class=\"bbs-link\" href=\"/meridian\">經絡穴位</a>"));
+        assertFalse(home.contains("/meridian"));
+        assertFalse(home.contains("經絡穴位"));
+        assertEquals(200, get("/meridian").statusCode());
         assertEquals(200, get("/bbs").statusCode());
     }
 
