@@ -998,6 +998,19 @@ button { font: inherit; }
 @media (pointer: coarse) { .mer-bdj-demo { min-height: 44px; } }
 .mer-qg-yt-row { display: flex; flex-direction: column; align-items: flex-start; gap: 0.3rem; }
 .mer-qg-yt-meta { color: #cfd8e3; font-size: 0.78rem; line-height: 1.4; }
+/* 養生功法：點按鈕原地展開內嵌 YouTube 播放器（按了才載入 iframe，收合即移除） */
+button.mer-qg-yt { font-family: inherit; font-size: inherit; line-height: inherit; cursor: pointer; text-align: left; }
+.mer-qg-yt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.7rem; max-width: 100%; }
+.mer-qg-yt[aria-expanded="true"] { border-color: var(--m-yellow); background: #2a2a00; }
+.mer-qg-yt-ext { display: inline-flex; align-items: center; min-height: 32px; color: #cfd8e3; font-size: 0.82rem; text-decoration: underline; text-underline-offset: 2px; }
+.mer-qg-yt-ext[hidden] { display: none; }
+.mer-qg-yt-ext:focus-visible { outline: 2px dashed var(--m-yellow); outline-offset: 2px; }
+.mer-qg-yt-slot { width: 100%; }
+.mer-qg-yt-slot[hidden] { display: none; }
+.mer-qg-yt-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--m-yellow); }
+.mer-qg-yt-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+.mer-qg-yt-offline { margin: 0; padding: 0.7rem 0.8rem; border: 1px dashed var(--m-yellow); background: #1a1a00; color: #f2f2c8; font-size: 0.9rem; line-height: 1.5; }
+.mer-qg-yt-offline a { color: var(--m-yellow); }
 
 /* ── 標題列：左上「◀ 首頁」已移除；左右兩欄等寬，【經絡穴位】維持置中，「共 N 穴」靠右 ── */
 .mer-top-right { justify-self: end; }

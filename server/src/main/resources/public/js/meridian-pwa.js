@@ -560,6 +560,123 @@ export function qigongTabFromHash(hash) {
   return (m[1] || m[2] || 'qigong').toLowerCase();
 }
 
+/** 養生功法示範影片：點按鈕才在原地載入 youtube-nocookie 內嵌播放器，收合時把 iframe 從 DOM 移除以停止播放。 */
+export const QIGONG_YT_VIDEOS = {
+  baduanjin: { id: 'acgew9JEH1c', title: '八段錦完整動作示範影片', url: 'https://youtu.be/acgew9JEH1c' },
+  yijinjing: { id: '3AGco6h3FtM', title: '易筋經完整動作示範影片', url: 'https://youtu.be/3AGco6h3FtM' },
+  liuzijue: { id: 'xMwGhbKDdYA', title: '六字訣完整動作示範影片', url: 'https://youtu.be/xMwGhbKDdYA' },
+};
+export const QIGONG_YT_LABEL_OPEN = '▶ YouTube 示範影片（完整版）';
+export const QIGONG_YT_LABEL_CLOSE = '▼ 收合示範影片';
+export const QIGONG_YT_OFFLINE_TEXT = '目前離線，連線後即可播放內嵌影片';
+
+/** 內嵌播放網址：用 youtube-nocookie，rel=0 減少推薦其他頻道，playsinline=1 讓手機在頁內播放。 */
+export function qigongYoutubeEmbedSrc(id) {
+  return 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(String(id || '')) + '?rel=0&playsinline=1';
+}
+
+/**
+ * 綁定養生功法的三顆示範影片按鈕。回傳 { collapseAll, openSet }：
+ * collapseAll 收合目前展開的播放器並移除 iframe（離開養生功法分頁時呼叫）。
+ */
+export function bindQigongYoutube(doc, win) {
+  const buttons = Array.prototype.slice.call(doc.querySelectorAll('button[data-qg-yt]'));
+  let open = null;
+
+  function parts(set) {
+    const btn = doc.querySelector('button[data-qg-yt="' + set + '"]');
+    const block = btn && btn.closest ? btn.closest('[data-qg-yt-block]') : null;
+    const scope = block || doc;
+    return {
+      btn,
+      slot: scope.querySelector('[data-qg-yt-slot="' + set + '"]'),
+      ext: scope.querySelector('[data-qg-yt-ext="' + set + '"]'),
+    };
+  }
+
+  function clearSlot(slot) {
+    if (!slot) return;
+    // 移除 iframe 會立刻停止影片與聲音
+    while (slot.firstChild) slot.removeChild(slot.firstChild);
+    slot.hidden = true;
+  }
+
+  function collapse(set) {
+    const p = parts(set);
+    clearSlot(p.slot);
+    if (p.btn) {
+      p.btn.setAttribute('aria-expanded', 'false');
+      p.btn.textContent = QIGONG_YT_LABEL_OPEN;
+    }
+    if (p.ext) p.ext.hidden = true;
+    if (open === set) open = null;
+  }
+
+  function collapseAll() {
+    if (open) collapse(open);
+    // 保險：把任何殘留的播放器內容清掉
+    Array.prototype.slice.call(doc.querySelectorAll('[data-qg-yt-slot]')).forEach((slot) => {
+      if (slot.firstChild) clearSlot(slot);
+    });
+    open = null;
+  }
+
+  function isOffline() {
+    const nav = win && win.navigator ? win.navigator : (typeof navigator !== 'undefined' ? navigator : null);
+    return !!nav && nav.onLine === false;
+  }
+
+  function expand(set) {
+    const info = QIGONG_YT_VIDEOS[set];
+    const p = parts(set);
+    if (!info || !p.btn || !p.slot) return;
+    if (open && open !== set) collapse(open);
+    clearSlot(p.slot);
+    if (isOffline()) {
+      const note = doc.createElement('p');
+      note.className = 'mer-qg-yt-offline';
+      note.setAttribute('role', 'status');
+      note.appendChild(doc.createTextNode(QIGONG_YT_OFFLINE_TEXT + '　'));
+      const a = doc.createElement('a');
+      a.href = info.url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = '在 YouTube 開啟 ↗';
+      note.appendChild(a);
+      p.slot.appendChild(note);
+    } else {
+      const frame = doc.createElement('div');
+      frame.className = 'mer-qg-yt-frame';
+      const f = doc.createElement('iframe');
+      f.setAttribute('src', qigongYoutubeEmbedSrc(p.btn.getAttribute('data-qg-yt-video') || info.id));
+      f.setAttribute('title', info.title);
+      // YouTube 需要收到來源網域，否則會出現錯誤 153
+      f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+      f.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
+      f.setAttribute('allowfullscreen', '');
+      f.setAttribute('loading', 'lazy');
+      frame.appendChild(f);
+      p.slot.appendChild(frame);
+    }
+    p.slot.hidden = false;
+    p.btn.setAttribute('aria-expanded', 'true');
+    p.btn.textContent = QIGONG_YT_LABEL_CLOSE;
+    if (p.ext) p.ext.hidden = false;
+    open = set;
+  }
+
+  buttons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const set = btn.getAttribute('data-qg-yt');
+      if (!QIGONG_YT_VIDEOS[set]) return;
+      if (open === set && btn.getAttribute('aria-expanded') === 'true') collapse(set);
+      else expand(set);
+    });
+  });
+
+  return { collapseAll, openSet: () => open };
+}
+
 /** 八段錦分頁的網址 #/baduanjin。 */
 export function isBaduanjinHash(hash) {
   return parseHash(hash) === 'baduanjin';
@@ -1882,7 +1999,11 @@ function mount(doc, win) {
     scrollQigongTo(bScroll.querySelector('[data-' + m[1] + '-form="' + m[2] + '"]'));
   }
 
+  let qgYt = null;
+
   function leaveBaduanjin() {
+    // 離開養生功法分頁：收合內嵌影片並移除 iframe，避免在背景繼續播放
+    if (qgYt) qgYt.collapseAll();
     if (bScroll) qgTop = bScroll.scrollTop;
     qgShown = false;
     qgLastHash = null;
@@ -2150,6 +2271,8 @@ function mount(doc, win) {
     if (bView && !bView.hidden) return;
     win.location.hash = '#/qigong';
   });
+  if (bView) qgYt = bindQigongYoutube(doc, win);
+
   if (bView) bView.addEventListener('click', (e) => {
     const jump = e.target.closest && e.target.closest('[data-bdj-jump]');
     if (jump) {
