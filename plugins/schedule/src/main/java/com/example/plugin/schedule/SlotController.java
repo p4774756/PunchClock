@@ -2003,10 +2003,15 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
             return;
         }
         dateInvalid = false;
-        if (!parsed.equals(once.date()) || !once.isDateManual()) {
+        boolean dateChanged = !parsed.equals(once.date());
+        if (dateChanged || !once.isDateManual()) {
             once.setDate(parsed);
             once.setDateManual(true);
             persistOnce();
+        }
+        if (dateChanged) {
+            // 手動輸入、小月曆與「今天」都走這裡：日期真的改了，就清掉上一次的結果
+            clearStaleOnceStatus();
         }
         updateOnceHint();
         refreshSlotCards();
@@ -2082,6 +2087,10 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         }
         if (enable && !lockOnceTargetForEnable()) {
             revertOnceEnable();
+            // 沒啟用成功：不要讓上一次的「[成功] 成功」留在卡片上，看起來像這次已經跑過
+            if (clearStaleOnceStatus()) {
+                refreshSlotCards();
+            }
             return;
         }
         once.setEnabled(enable);
@@ -2123,9 +2132,15 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         if (suppressUiSave || suppressOnceUi || oncePanel == null) {
             return;
         }
+        int beforeHour = once.hour();
+        int beforeMinute = once.minute();
+        boolean beforeRandom = once.isUseRandomOffset();
         readOnceFromUi();
         syncOnceDefaultDate();
         persistOnce();
+        if (beforeHour != once.hour() || beforeMinute != once.minute() || beforeRandom != once.isUseRandomOffset()) {
+            clearStaleOnceStatus();
+        }
         updateOnceHint();
         refreshSlotCards();
     }
@@ -2307,6 +2322,53 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
                 null);
         onSlotStateChanged.run();
         return ok;
+    }
+
+    /**
+     * 單次排程停用時，使用者改了日期、時分或隨機，或勾選「啟用」因日期格式錯／時間已過而被退回：
+     * 若卡片還停在上一次的成功／失敗／取消，就清回「[待命] 待命中」並清掉舊結果，
+     * 避免看起來像這次一啟用就成功。使用者還沒改設定前（含重啟後）仍保留上次結果。
+     *
+     * @return 有清掉任何舊狀態或舊結果時回傳 true
+     */
+    private boolean clearStaleOnceStatus() {
+        if (once.isEnabled()) {
+            return false;
+        }
+        boolean cleared = false;
+        CheckInTask task = schedulerService.getTask(ONCE_TASK_ID);
+        if (task == null) {
+            task = onceTask;
+        }
+        if (task != null) {
+            TaskStatus status = task.getStatus();
+            boolean terminal = status == TaskStatus.SUCCESS || status == TaskStatus.FAILED
+                    || status == TaskStatus.CANCELLED;
+            boolean staleLast = task.getLastResultStatus() != null || !task.getLastResultMessage().isBlank();
+            if (terminal || staleLast) {
+                if (terminal) {
+                    task.setStatus(TaskStatus.PENDING);
+                }
+                task.setResultMessage("");
+                // 結果欄在當次訊息空白時會退回顯示上次結果，所以一併清掉
+                task.setLastResultStatus(null);
+                task.setLastResultMessage("");
+                cleared = true;
+            }
+        }
+        if (notBlank(once.lastStatus()) || notBlank(once.lastMessage()) || notBlank(once.lastTrigger())) {
+            once.setLast("", "", "");
+            persistOnce();
+            cleared = true;
+        }
+        if (cleared) {
+            persistTasks();
+        }
+        return cleared;
+    }
+
+    private static boolean notBlank(String value) {
+        return value != null && !value.isBlank();
     }
 
     private void rememberOnceResult(CheckInTask task) {
