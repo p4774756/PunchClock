@@ -28,6 +28,7 @@ import javax.swing.text.AttributeSet;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.DocumentFilter;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
@@ -125,7 +126,7 @@ public final class TaiwanIdPanel extends JPanel {
 
         toastLabel = new JLabel(" ");
         toastLabel.setFont(UiFonts.chinesePlain(12));
-        toastLabel.setForeground(CandyTheme.PINK);
+        toastLabel.setForeground(toastForeground(darkTheme()));
         toastTimer = new Timer(TOAST_MS, e -> toastLabel.setText(" "));
         toastTimer.setRepeats(false);
 
@@ -349,6 +350,27 @@ public final class TaiwanIdPanel extends JPanel {
             }
         }
         return false;
+    }
+
+    /**
+     * 「已複製 …」提示字顏色：BBS 深黑主題用亮青 #00D7D7（原本的 CandyTheme.PINK 在深黑主題是深藍 #0038A8，
+     * 配深底只有約 2:1），經典灰底維持原本的深藍 (0, 0, 128)。
+     */
+    static Color toastForeground(boolean bbs) {
+        return bbs ? new Color(0x00, 0xD7, 0xD7) : new Color(0, 0, 128);
+    }
+
+    /**
+     * 目前是否為 BBS 深黑主題。不直接參照 UiTheme：身分證外掛也要能在舊版主程式（例如 v4.4.30）載入，
+     * 那些版本還沒有 UiTheme。改看 CandyTheme.NIGHT：深色代表 BBS 深黑主題。
+     */
+    static boolean darkTheme() {
+        Color night = CandyTheme.NIGHT;
+        return night.getRed() + night.getGreen() + night.getBlue() < 3 * 0x40;
+    }
+
+    Color toastForegroundForTests() {
+        return toastLabel.getForeground();
     }
 
     String toastForTests() {
