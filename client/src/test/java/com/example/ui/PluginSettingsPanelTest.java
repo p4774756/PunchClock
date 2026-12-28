@@ -516,7 +516,7 @@ public class PluginSettingsPanelTest {
                 layoutDeep(panel);
                 layoutDeep(panel);
                 assertNull("不再有「啟用」欄", find(panel, "pluginHeader-enable"));
-                assertEquals("外掛", ((JLabel) find(panel, "pluginHeader-plugin")).getText());
+                assertEquals("工具", ((JLabel) find(panel, "pluginHeader-plugin")).getText());
                 assertEquals("操作", ((JLabel) find(panel, "pluginHeader-actions")).getText());
                 assertTrue(find(panel, "pluginTableHeader").isVisible());
                 java.awt.Rectangle actions = boundsIn(find(panel, "pluginHeader-actions"), panel);
