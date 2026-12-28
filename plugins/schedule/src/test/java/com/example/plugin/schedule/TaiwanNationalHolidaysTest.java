@@ -45,8 +45,13 @@ public class TaiwanNationalHolidaysTest {
 
     /** 用系統時鐘建立控制器（版面測試用的是 2090 年的固定時鐘）。 */
     private SlotOnceLayoutTest.Built buildSystemClock() throws Exception {
-        SlotOnceLayoutTest.Built b = new SlotOnceLayoutTest.Built();
         Path dir = tmp.newFolder().toPath();
+        lastDir = dir;
+        return buildSystemClockIn(dir);
+    }
+
+    private SlotOnceLayoutTest.Built buildSystemClockIn(Path dir) throws Exception {
+        SlotOnceLayoutTest.Built b = new SlotOnceLayoutTest.Built();
         b.refs = new PanelFactory.SlotPanelRefs();
         PanelFactory.CheckInHistoryRefs historyRefs = new PanelFactory.CheckInHistoryRefs();
         PanelFactory.createSlotPanel(b.refs,
@@ -63,6 +68,13 @@ public class TaiwanNationalHolidaysTest {
         config.buttonId = "finance";
         b.controller.loadConfigToUi(config);
         return b;
+    }
+
+    private Path lastDir;
+
+    private boolean flagDone() throws Exception {
+        Path f = lastDir.resolve(SlotController.HOLIDAY_PREFILL_FILE);
+        return Files.exists(f) && Files.readString(f).contains("\"done\":true");
     }
 
     private SlotOnceLayoutTest.Built onEdtBuild() throws Exception {
@@ -177,12 +189,12 @@ public class TaiwanNationalHolidaysTest {
         SlotController controller = b.controller;
         CloudConfig config = controller.getConfig();
         assertTrue(config.skipDates.isEmpty());
-        assertFalse(config.skipDatesHolidayPrefillDone);
+        assertFalse(flagDone());
 
         boolean[] filled = new boolean[1];
         SwingUtilities.invokeAndWait(() -> filled[0] = controller.prefillHolidaySkipDates());
         assertTrue(filled[0]);
-        assertTrue(config.skipDatesHolidayPrefillDone);
+        assertTrue(flagDone());
         assertEquals(iso(TaiwanNationalHolidays.upcoming(LocalDate.now())), config.skipDates);
         assertFalse(config.skipDates.isEmpty());
         SwingUtilities.invokeAndWait(() -> { });
@@ -194,14 +206,19 @@ public class TaiwanNationalHolidaysTest {
         assertFalse(filled[0]);
         assertTrue(config.skipDates.isEmpty());
 
-        // 存檔再讀回來仍然記得已經處理過
-        Path file = tmp.newFolder().toPath().resolve("config.json");
-        ConfigPersistenceService svc = new ConfigPersistenceService(file);
-        svc.saveConfig(config, null);
-        assertTrue(Files.readString(file).contains("skipDatesHolidayPrefillDone"));
-        CloudConfig loaded = svc.loadConfig(null);
-        assertTrue(loaded.skipDatesHolidayPrefillDone);
-        assertTrue(loaded.skipDates.isEmpty());
+        // 記號存在主程式設定檔旁的 schedule-skip-holidays.json，重新啟動（新的控制器）後仍然記得
+        assertTrue(flagDone());
+        Path dir = lastDir;
+        SlotOnceLayoutTest.Built[] again = new SlotOnceLayoutTest.Built[1];
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                again[0] = buildSystemClockIn(dir);
+                again[0].controller.initializeFromPersistence();
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+        assertTrue(again[0].controller.getConfig().skipDates.isEmpty());
     }
 
     @Test
@@ -214,7 +231,7 @@ public class TaiwanNationalHolidaysTest {
         SwingUtilities.invokeAndWait(() -> filled[0] = b.controller.prefillHolidaySkipDates());
         assertFalse(filled[0]);
         assertEquals(List.of(custom), config.skipDates);
-        assertTrue(config.skipDatesHolidayPrefillDone);
+        assertTrue(flagDone());
     }
 
     @Test
@@ -222,7 +239,7 @@ public class TaiwanNationalHolidaysTest {
         SlotOnceLayoutTest.Built b = onEdtBuild();
         SwingUtilities.invokeAndWait(() -> b.controller.initializeFromPersistence());
         CloudConfig config = b.controller.getConfig();
-        assertTrue(config.skipDatesHolidayPrefillDone);
+        assertTrue(flagDone());
         assertEquals(iso(TaiwanNationalHolidays.upcoming(LocalDate.now())), config.skipDates);
     }
 }

@@ -896,8 +896,55 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
      *
      * @return 有帶入時為 true
      */
+    /**
+     * 是否已經帶入過台灣國定假日、或使用者已經確認過跳過日期。
+     * 記在主程式設定檔旁的 schedule-skip-holidays.json，不在主程式設定類別加欄位，
+     * 這樣新版外掛在舊版主程式上也能載入。onceFile 為 null（只放記憶體）時只記在記憶體。
+     */
+    static final String HOLIDAY_PREFILL_FILE = "schedule-skip-holidays.json";
+    private Boolean holidayPrefillDoneMemory;
+
+    private Path holidayPrefillFile() {
+        if (onceFile == null || onceFile.getParent() == null) {
+            return null;
+        }
+        return onceFile.getParent().resolve(HOLIDAY_PREFILL_FILE);
+    }
+
+    private boolean holidayPrefillDone() {
+        if (holidayPrefillDoneMemory != null) {
+            return holidayPrefillDoneMemory;
+        }
+        Path file = holidayPrefillFile();
+        boolean done = false;
+        if (file != null && java.nio.file.Files.isRegularFile(file)) {
+            try {
+                String compact = java.nio.file.Files.readString(file).replaceAll("\\s", "");
+                done = compact.contains("\"done\":true");
+            } catch (java.io.IOException e) {
+                done = false;
+            }
+        }
+        holidayPrefillDoneMemory = done;
+        return done;
+    }
+
+    private void setHolidayPrefillDone() {
+        holidayPrefillDoneMemory = true;
+        Path file = holidayPrefillFile();
+        if (file == null) {
+            return;
+        }
+        try {
+            java.nio.file.Files.createDirectories(file.getParent());
+            java.nio.file.Files.writeString(file, "{\"done\":true}\n");
+        } catch (java.io.IOException e) {
+            appendLog.accept("[警告] 無法記錄跳過日期的國定假日帶入狀態：" + e.getMessage());
+        }
+    }
+
     boolean prefillHolidaySkipDates() {
-        if (config.skipDatesHolidayPrefillDone) {
+        if (holidayPrefillDone()) {
             return false;
         }
         ConfigPersistenceService.normalizeSkipDates(config, LocalDate.now());
@@ -908,7 +955,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
             }
             filled = !config.skipDates.isEmpty();
         }
-        config.skipDatesHolidayPrefillDone = true;
+        setHolidayPrefillDone();
         configPersistenceService.saveConfig(config, null);
         if (filled) {
             appendLog.accept("[定時] 已先帶入台灣國定假日到跳過日期（" + config.skipDates.size() + " 天）");
@@ -926,8 +973,8 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
             refreshSkipDatesButton();
             return;
         }
-        if (!config.skipDatesHolidayPrefillDone) {
-            config.skipDatesHolidayPrefillDone = true;
+        if (!holidayPrefillDone()) {
+            setHolidayPrefillDone();
             saveConfig();
         }
         if (edited.equals(current)) {
