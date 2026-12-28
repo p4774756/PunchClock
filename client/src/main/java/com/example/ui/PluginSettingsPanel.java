@@ -173,7 +173,7 @@ public final class PluginSettingsPanel extends JPanel {
 
     /** #1804 表格表頭。 */
     static final String HEADER_ENABLE = "啟用";
-    static final String HEADER_PLUGIN = "外掛";
+    static final String HEADER_PLUGIN = "工具";
     static final String HEADER_ACTIONS = "操作";
     /** #1804 取消勾選（停用）時，狀態行的標籤；跟「重啟後移除」分開。 */
     static final String STATUS_DISABLED = "已停用";

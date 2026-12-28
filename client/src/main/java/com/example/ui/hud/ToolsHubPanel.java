@@ -19,7 +19,7 @@ import java.awt.Color;
 final class ToolsHubPanel extends JPanel {
 
     static final String MY_TOOLS_TITLE = "我的工具";
-    static final String MANAGE_TITLE = "外掛管理";
+    static final String MANAGE_TITLE = "工具管理";
     static final int MY_TOOLS_TAB = 0;
     static final int MANAGE_TAB = 1;
 

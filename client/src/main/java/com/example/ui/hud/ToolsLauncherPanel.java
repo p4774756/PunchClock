@@ -49,7 +49,7 @@ final class ToolsLauncherPanel extends JPanel {
 
     private final CardGrid grid = new CardGrid();
     static final String EMPTY_HINT = "目前沒有已安裝的工具";
-    static final String GO_MANAGE_LABEL = "前往外掛管理";
+    static final String GO_MANAGE_LABEL = "前往工具管理";
     private final JPanel empty = new JPanel();
     private final JLabel emptyText = new JLabel(EMPTY_HINT);
     private final CandyButton goManage = new CandyButton(GO_MANAGE_LABEL, CandyButton.Variant.SECONDARY,
