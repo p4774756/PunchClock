@@ -224,6 +224,21 @@ public final class CandyComboBox {
         }
     }
 
+    /**
+     * 下拉箭頭顏色：BBS 深黑主題下原本的深藍 #0038A8（hover 時 #0A4BD0）配近黑欄位只有約 1.9:1 看不清，
+     * 改用亮青 #00D7D7；經典灰底維持原本的深藍。
+     */
+    static java.awt.Color arrowColor(float hover) {
+        return arrowColor(UiTheme.bbs(), hover);
+    }
+
+    static java.awt.Color arrowColor(boolean bbs, float hover) {
+        if (bbs) {
+            return UiTheme.BBS_CYAN;
+        }
+        return CandyTheme.mix(CandyTheme.LAVENDER, CandyTheme.PINK_HI, hover);
+    }
+
     static final class ArrowUI extends BasicButtonUI {
         @Override
         public void update(Graphics g, JComponent c) {
@@ -238,7 +253,7 @@ public final class CandyComboBox {
                 hover = Math.max(hover, CandyTheme.hover((JComponent) button.getParent()));
             }
             java.awt.Color color = button.isEnabled()
-                    ? CandyTheme.mix(CandyTheme.LAVENDER, CandyTheme.PINK_HI, hover)
+                    ? arrowColor(hover)
                     : CandyTheme.MUTED;
             CandyDraw.chevron((Graphics2D) g, c.getWidth(), c.getHeight(), color);
         }

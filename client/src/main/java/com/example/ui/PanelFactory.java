@@ -1272,6 +1272,18 @@ public class PanelFactory {
         return PanelFactoryFormLayout.labeled(font, text);
     }
 
+    /**
+     * 可折疊分組標題右側「點擊折疊收起／點擊展開設定」的文字色：BBS 深黑主題下原本的 {@code NightTheme.PINK}
+     * 是深藍 #0038A8，配近黑標題列只有約 1.9:1 看不清，改用主題的高對比亮青；經典灰底維持原本深藍。
+     */
+    static Color collapseHintColor() {
+        return collapseHintColor(UiTheme.bbs());
+    }
+
+    static Color collapseHintColor(boolean bbs) {
+        return bbs ? UiTheme.BBS_CYAN : new Color(0, 0, 128);
+    }
+
     public static JPanel createCollapsibleGroupPanel(String title, JPanel contentPanel, Font titleFont, boolean startCollapsed) {
         JPanel outerPanel = new CandyPanel(12, 12, 12, 12);
         outerPanel.setLayout(new BorderLayout(0, 2));
@@ -1292,7 +1304,7 @@ public class PanelFactory {
 
         JLabel toggleLabel = new JLabel(startCollapsed ? "點擊展開設定" : "點擊折疊收起");
         toggleLabel.setFont(UiFonts.chineseBold(12));
-        toggleLabel.setForeground(NightTheme.PINK);
+        toggleLabel.setForeground(collapseHintColor());
         headerPanel.add(toggleLabel, BorderLayout.EAST);
 
         contentPanel.setOpaque(false);
