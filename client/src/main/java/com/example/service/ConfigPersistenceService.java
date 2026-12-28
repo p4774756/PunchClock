@@ -57,6 +57,12 @@ public class ConfigPersistenceService {
          * 早於今天的日期會在載入或重算時清掉。
          */
         public List<String> skipDates = new ArrayList<>();
+        /**
+         * 跳過日期是否已經帶入過台灣國定假日，或使用者已經自己確認過跳過日期。
+         * 為 false 且跳過日期是空的時候，定時工作會先帶入今天以後的台灣國定假日一次；
+         * 之後即使清單是空的（例如使用者清除全部、或日期都過期了）也不會再自動帶入。
+         */
+        public boolean skipDatesHolidayPrefillDone = false;
 
         public SlotSettings workIn = defaultWorkIn();
         /** 舊版下班排程。介面已移除，載入時會關掉，避免背景繼續打卡。 */
