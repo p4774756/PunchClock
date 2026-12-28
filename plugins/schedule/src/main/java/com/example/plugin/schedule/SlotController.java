@@ -302,6 +302,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         schedulerService.addTaskRecord(workIn);
 
         readConfigFromUi();
+        prefillHolidaySkipDates();
         restoreOnceTask(loaded);
         if (!isSharedSettingsReady() && once.isEnabled()) {
             once.setEnabled(false);
@@ -878,11 +879,105 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
                 nextSlotTime(slot.hour, slot.minute, LocalDateTime.now()));
     }
 
+    /**
+     * 跳過日期的「今天」：系統日期與注入時鐘日期取較晚者，
+     * 與過期清理（用系統日期）一致，也不會帶入已經過期的假日。
+     */
+    private LocalDate skipDatesToday() {
+        LocalDate today = LocalDate.now();
+        LocalDate clockToday = now().toLocalDate();
+        return today.isAfter(clockToday) ? today : clockToday;
+    }
+
+    /**
+     * 第一次使用（還沒帶入過國定假日、也還沒確認過跳過日期）而且清單是空的時候，
+     * 先帶入今天以後的台灣國定假日並記住已經處理過。
+     * 使用者之後清除全部並確認，或假日都過期被清掉，都不會再自動帶入。
+     *
+     * @return 有帶入時為 true
+     */
+    /**
+     * 是否已經帶入過台灣國定假日、或使用者已經確認過跳過日期。
+     * 記在主程式設定檔旁的 schedule-skip-holidays.json，不在主程式設定類別加欄位，
+     * 這樣新版外掛在舊版主程式上也能載入。onceFile 為 null（只放記憶體）時只記在記憶體。
+     */
+    static final String HOLIDAY_PREFILL_FILE = "schedule-skip-holidays.json";
+    private Boolean holidayPrefillDoneMemory;
+
+    private Path holidayPrefillFile() {
+        if (onceFile == null || onceFile.getParent() == null) {
+            return null;
+        }
+        return onceFile.getParent().resolve(HOLIDAY_PREFILL_FILE);
+    }
+
+    private boolean holidayPrefillDone() {
+        if (holidayPrefillDoneMemory != null) {
+            return holidayPrefillDoneMemory;
+        }
+        Path file = holidayPrefillFile();
+        boolean done = false;
+        if (file != null && java.nio.file.Files.isRegularFile(file)) {
+            try {
+                String compact = java.nio.file.Files.readString(file).replaceAll("\\s", "");
+                done = compact.contains("\"done\":true");
+            } catch (java.io.IOException e) {
+                done = false;
+            }
+        }
+        holidayPrefillDoneMemory = done;
+        return done;
+    }
+
+    private void setHolidayPrefillDone() {
+        holidayPrefillDoneMemory = true;
+        Path file = holidayPrefillFile();
+        if (file == null) {
+            return;
+        }
+        try {
+            java.nio.file.Files.createDirectories(file.getParent());
+            java.nio.file.Files.writeString(file, "{\"done\":true}\n");
+        } catch (java.io.IOException e) {
+            appendLog.accept("[警告] 無法記錄跳過日期的國定假日帶入狀態：" + e.getMessage());
+        }
+    }
+
+    boolean prefillHolidaySkipDates() {
+        if (holidayPrefillDone()) {
+            return false;
+        }
+        ConfigPersistenceService.normalizeSkipDates(config, LocalDate.now());
+        boolean filled = false;
+        if (config.skipDates.isEmpty()) {
+            for (LocalDate date : TaiwanNationalHolidays.upcoming(skipDatesToday())) {
+                config.skipDates.add(date.toString());
+            }
+            filled = !config.skipDates.isEmpty();
+        }
+        setHolidayPrefillDone();
+        configPersistenceService.saveConfig(config, null);
+        if (filled) {
+            appendLog.accept("[定時] 已先帶入台灣國定假日到跳過日期（" + config.skipDates.size() + " 天）");
+        }
+        refreshSkipDatesButton();
+        return filled;
+    }
+
     private void editSkipDates() {
+        prefillHolidaySkipDates();
         ConfigPersistenceService.normalizeSkipDates(config, LocalDate.now());
         List<LocalDate> current = ConfigPersistenceService.skipDates(config);
         List<LocalDate> edited = SkipDatesDialog.showDialog(owner, current);
-        if (edited == null || edited.equals(current)) {
+        if (edited == null) {
+            refreshSkipDatesButton();
+            return;
+        }
+        if (!holidayPrefillDone()) {
+            setHolidayPrefillDone();
+            saveConfig();
+        }
+        if (edited.equals(current)) {
             refreshSkipDatesButton();
             return;
         }

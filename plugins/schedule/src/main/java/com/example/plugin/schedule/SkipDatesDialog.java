@@ -28,17 +28,24 @@ public class SkipDatesDialog extends JDialog {
     private final JComboBox<Integer> dayCombo;
     private final DefaultListModel<LocalDate> listModel;
     private final JList<LocalDate> dateList;
+    private final JButton importButton;
+    private final JLabel statusLabel;
+    private final LocalDate today;
     private boolean confirmed;
     private boolean adjustingDays;
 
     private SkipDatesDialog(Frame owner, List<LocalDate> initial) {
+        this(owner, initial, LocalDate.now());
+    }
+
+    SkipDatesDialog(Frame owner, List<LocalDate> initial, LocalDate today) {
         super(owner, "跳過日期", true);
         setLayout(new BorderLayout(8, 8));
 
         Font font = UiFonts.chinesePlain(13);
         Font bold = UiFonts.chineseBold(13);
         Font fieldFont = UiFonts.latinPlain(13);
-        LocalDate today = LocalDate.now();
+        this.today = today;
 
         JLabel hint = new JLabel("這些日期不執行。時分維持原設定。");
         hint.setFont(font);
@@ -101,14 +108,14 @@ public class SkipDatesDialog extends JDialog {
             @Override
             public Component getListCellRendererComponent(
                     JList<?> list, Object value, int index, boolean isSelected, boolean cellHasFocus) {
-                String text = value instanceof LocalDate ? LABEL.format((LocalDate) value) : String.valueOf(value);
+                String text = value instanceof LocalDate ? labelFor((LocalDate) value) : String.valueOf(value);
                 return super.getListCellRendererComponent(list, text, index, isSelected, cellHasFocus);
             }
         });
         JScrollPane scroll = new JScrollPane(dateList);
         scroll.putClientProperty(CandyScrollBar.MARK, Boolean.TRUE);
         scroll.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
-        scroll.setPreferredSize(new Dimension(380, 150));
+        scroll.setPreferredSize(new Dimension(440, 190));
         UiScrollSpeed.tune(scroll);
         center.add(scroll, BorderLayout.CENTER);
 
@@ -123,7 +130,23 @@ public class SkipDatesDialog extends JDialog {
         listActions.setOpaque(false);
         listActions.add(removeButton);
         listActions.add(clearButton);
-        center.add(listActions, BorderLayout.SOUTH);
+        importButton = new CandyButton("匯入國定假日", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+        importButton.setFont(bold);
+        importButton.setToolTipText("加入今天以後的台灣國定假日（人事行政總處辦公日曆表，含補假）");
+        importButton.addActionListener(e -> importHolidays());
+        listActions.add(importButton);
+
+        statusLabel = new JLabel(" ");
+        statusLabel.setFont(font);
+
+        JPanel listFooter = new JPanel(new BorderLayout(0, 4));
+        listFooter.setOpaque(false);
+        listFooter.add(listActions, BorderLayout.NORTH);
+        JPanel statusRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        statusRow.setOpaque(false);
+        statusRow.add(statusLabel);
+        listFooter.add(statusRow, BorderLayout.SOUTH);
+        center.add(listFooter, BorderLayout.SOUTH);
         add(center, BorderLayout.CENTER);
 
         JButton okButton = new CandyButton("完成", CandyButton.Variant.PRIMARY, CandyButton.Size.SMALL);
@@ -164,6 +187,55 @@ public class SkipDatesDialog extends JDialog {
         }
         dates.sort(LocalDate::compareTo);
         return dates;
+    }
+
+    /** 清單顯示文字：日期（星期），內建的台灣國定假日再加上假日名稱。 */
+    static String labelFor(LocalDate date) {
+        String text = LABEL.format(date);
+        String name = TaiwanNationalHolidays.nameOf(date);
+        return name == null ? text : text + name;
+    }
+
+    /** 加入今天以後、尚未在清單中的台灣國定假日，維持由舊到新排序。 */
+    int importHolidays() {
+        List<LocalDate> current = new ArrayList<>();
+        for (int i = 0; i < listModel.size(); i++) {
+            current.add(listModel.get(i));
+        }
+        List<LocalDate> merged = TaiwanNationalHolidays.mergeUpcoming(current, today);
+        int added = merged.size() - current.size();
+        if (added > 0) {
+            listModel.clear();
+            for (LocalDate date : merged) {
+                listModel.addElement(date);
+            }
+            statusLabel.setText("已加入 " + added + " 個台灣國定假日。");
+        } else if (TaiwanNationalHolidays.upcoming(today).isEmpty()) {
+            statusLabel.setText("目前沒有可匯入的台灣國定假日。");
+        } else {
+            statusLabel.setText("今天以後的台灣國定假日都已在清單中。");
+        }
+        return added;
+    }
+
+    List<LocalDate> datesForTests() {
+        List<LocalDate> dates = new ArrayList<>();
+        for (int i = 0; i < listModel.size(); i++) {
+            dates.add(listModel.get(i));
+        }
+        return dates;
+    }
+
+    JButton importButtonForTests() {
+        return importButton;
+    }
+
+    String statusForTests() {
+        return statusLabel.getText().trim();
+    }
+
+    JList<LocalDate> listForTests() {
+        return dateList;
     }
 
     private void addSelectedDate() {
