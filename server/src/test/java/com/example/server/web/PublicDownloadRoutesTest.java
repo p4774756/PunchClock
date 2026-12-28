@@ -96,7 +96,7 @@ public class PublicDownloadRoutesTest {
         assertTrue(body.contains("下載 SysHelper"));
         assertTrue(body.contains("在此下載 Oki Reef 的桌面端 SysHelper jar。請先安裝 Java，再以 jar 啟動。"));
         assertTrue(body.contains(">下載 SysHelper.jar<"));
-        assertTrue(body.contains("java -Xdock:name=SysHelper -jar SysHelper.jar"));
+        assertTrue(body.contains("java -jar SysHelper.jar"));
         assertFalse(body.contains("下載小寶貝"));
         assertFalse(body.contains(">下載 SKLbaby.jar<"));
         assertFalse(body.contains("-Xdock:name=小寶貝"));
@@ -126,8 +126,9 @@ public class PublicDownloadRoutesTest {
         assertTrue(body.contains("data-download-jar href=\"" + CORE_DOWNLOAD + "\" target=\"_blank\" rel=\"noopener noreferrer\""));
         assertTrue(body.contains(">下載 SysHelper-core.jar<"));
         assertTrue(body.contains("約 1.5 MB"));
-        assertTrue(body.contains("java -Xdock:name=SysHelper -jar SysHelper-core.jar"));
-        assertFalse("指令只該出現精簡版檔名", body.contains("<code class=\"download-cmd\">java -Xdock:name=SysHelper -jar SysHelper.jar"));
+        assertTrue(body.contains("java -jar SysHelper-core.jar"));
+        assertFalse("執行指令不再加 -Xdock", body.contains("-Xdock"));
+        assertFalse("指令只該出現精簡版檔名", body.contains("<code class=\"download-cmd\">java -jar SysHelper.jar"));
         assertTrue(body.contains("設定 → 外掛"));
         assertTrue("要明說精簡版不含任何外掛", body.contains("不含任何外掛工具"));
         assertTrue(body.contains("下載安裝"));
@@ -278,7 +279,7 @@ public class PublicDownloadRoutesTest {
         assertTrue(body.contains(ClientUpdatePolicy.unresolvedLatestJarUrl()));
         assertTrue(body.contains("data-download-missing hidden"));
         assertTrue(body.contains(">下載 SysHelper.jar<"));
-        assertTrue(body.contains("java -Xdock:name=SysHelper -jar SysHelper.jar"));
+        assertTrue(body.contains("java -jar SysHelper.jar"));
         assertFalse(body.contains(">下載 SKLbaby.jar<"));
         assertTrue(body.contains("需要已安裝"));
         assertTrue(body.contains("Java 11"));
@@ -482,7 +483,7 @@ public class PublicDownloadRoutesTest {
                     assertTrue(page.locator("[data-download-jar]").isVisible());
                     if (available) {
                         assertTrue(text.contains("下載 SysHelper.jar"));
-                        assertTrue(text.contains("java -Xdock:name=SysHelper -jar SysHelper.jar"));
+                        assertTrue(text.contains("java -jar SysHelper.jar"));
                         assertTrue(text.contains("目前版本：v1.8.0"));
                         assertNotNull(page.locator("[data-download-jar]").boundingBox());
                     }
