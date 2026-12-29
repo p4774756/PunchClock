@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 
-const MODEL_URL = '/meridian-data/model/meridian-white-bikini-v18.glb';
+const MODEL_URL = '/meridian-data/model/meridian-white-bikini-v19.glb';
 const COORDS_URL = '/meridian-data/acupoints-3d.json';
 const SKIN_BIND_URL = '/meridian-data/acupoints-3d-skin-v16.json';
 export const ANATOMY_URLS = Object.freeze({

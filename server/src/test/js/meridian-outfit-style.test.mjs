@@ -87,9 +87,9 @@ test('前端會記住並套用服裝顏色與內衣褲選擇，透明肩帶不�
   assert.match(pwa, /viewer3d\.setUnderwearFabric\(/);
   const js = read('js/meridian-3d.js');
   assert.match(js, /bikini_\(top\|bottom\)/);
-  assert.match(js, /const MODEL_URL = '\/meridian-data\/model\/meridian-white-bikini-v18\.glb';/);
-  assert.match(read('meridian-sw.js'), /meridian-v79-/);
-  assert.match(read('meridian-sw.js'), /const MODEL_CACHE = 'meridian-model-v18';/);
+  assert.match(js, /const MODEL_URL = '\/meridian-data\/model\/meridian-white-bikini-v19\.glb';/);
+  assert.match(read('meridian-sw.js'), /meridian-v80-/);
+  assert.match(read('meridian-sw.js'), /const MODEL_CACHE = 'meridian-model-v19';/);
 });
 
 function readGlbJson(p) {
@@ -140,8 +140,8 @@ test('服裝面板：內衣褲造型選項排在內衣褲材質上方，四款�
   for (const f of mod.UNDERWEAR_FABRICS) assert.ok(panel.includes('data-mer-3d-uw-fabric="' + f.id + '"'), f.id);
 });
 
-test('v18 模型含三款新的內衣褲網格，沿用綁定與內衣褲材質，舊 v17 模型已移除', () => {
-  const g = readGlbJson('meridian-data/model/meridian-white-bikini-v18.glb');
+test('v19 模型含三款新的內衣褲網格，沿用綁定與內衣褲材質，舊 v17、v18 模型已移除', () => {
+  const g = readGlbJson('meridian-data/model/meridian-white-bikini-v19.glb');
   const names = g.meshes.map((m) => m.name);
   for (const n of ['Human.bikini_top', 'Human.bikini_bottom']) assert.ok(names.includes(n), n);
   const classicMat = g.meshes[names.indexOf('Human.bikini_top')].primitives[0].material;
@@ -160,11 +160,11 @@ test('v18 模型含三款新的內衣褲網格，沿用綁定與內衣褲材質�
       }
     }
   }
-  assert.ok(g.images.every((im) => !im.uri || im.uri.startsWith('meridian-white-bikini-v18/')));
+  assert.ok(g.images.every((im) => !im.uri || im.uri.startsWith('meridian-white-bikini-v19/')));
   assert.equal(existsSync(join(publicRoot, 'meridian-data/model/meridian-white-bikini-v17.glb')), false);
-  assert.match(read('js/meridian-3d.js'), /const MODEL_URL = '\/meridian-data\/model\/meridian-white-bikini-v18\.glb';/);
-  assert.match(read('meridian-sw.js'), /const MODEL_CACHE = 'meridian-model-v18';/);
-  assert.match(read('meridian-sw.js'), /meridian-v79-/);
+  assert.match(read('js/meridian-3d.js'), /const MODEL_URL = '\/meridian-data\/model\/meridian-white-bikini-v19\.glb';/);
+  assert.match(read('meridian-sw.js'), /const MODEL_CACHE = 'meridian-model-v19';/);
+  assert.match(read('meridian-sw.js'), /meridian-v80-/);
 });
 
 test('切換造型時只顯示該款內衣褲，運動款與平口抹胸隱藏肩帶，且內衣褲仍不寫入深度', () => {
