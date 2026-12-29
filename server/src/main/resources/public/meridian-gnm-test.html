@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
+  <title>3D 人體模型對照測試｜MakeHuman vs GNM Body</title>
+  <style>
+    :root {
+      --bg: #15171c;
+      --panel: #1f2229;
+      --panel-2: #262a33;
+      --border: #323743;
+      --text: #eef1f6;
+      --muted: #9aa3b2;
+      --accent: #38bdf8;
+      --warn-bg: rgba(245, 158, 11, 0.14);
+      --warn-border: rgba(245, 158, 11, 0.42);
+      --warn-text: #fcd34d;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 10px 10px 28px;
+    }
+    header {
+      margin-bottom: 8px;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+    .notice {
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--warn-text);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      margin: 8px 0;
+    }
+    .btn-group {
+      display: inline-flex;
+      gap: 4px;
+    }
+    button.ctl {
+      appearance: none;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    button.ctl:hover {
+      border-color: #50586b;
+    }
+    button.ctl.active {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #ffffff;
+    }
+    .viewers {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .pane {
+      display: flex;
+      flex-direction: column;
+      background: #28292c;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      height: 455px;
+      user-select: none;
+    }
+    @media (min-width: 720px) {
+      .wrap { padding: 16px 18px 36px; }
+      h1 { font-size: 20px; }
+      .pane { height: 590px; }
+    }
+    .pane-head {
+      background: #1a1d24;
+      border-bottom: 1px solid var(--border);
+      color: #f8fafc;
+      padding: 5px 8px;
+      font-size: 11.5px;
+      font-weight: 600;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: none;
+    }
+    .pane-canvas {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      touch-action: none;
+    }
+    .pane-canvas canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .pane-status {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(21, 23, 28, 0.72);
+      color: #cbd5e1;
+      font-size: 12.5px;
+      padding: 12px;
+      text-align: center;
+    }
+    .pane-status[hidden] { display: none; }
+    .selected-bar {
+      margin-top: 8px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      min-height: 38px;
+    }
+    .selected-main {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+      flex: none;
+      border: 1.5px solid #ffffff;
+    }
+    .selected-hint {
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .card {
+      margin-top: 10px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .card h2 {
+      margin: 0 0 8px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #f1f5f9;
+    }
+    table.stats {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    table.stats th, table.stats td {
+      text-align: left;
+      padding: 6px 6px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    table.stats th {
+      color: var(--muted);
+      font-weight: 600;
+    }
+    table.stats tr:last-child td {
+      border-bottom: none;
+    }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    button.chip {
+      appearance: none;
+      background: var(--panel-2);
+      color: #e2e8f0;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 9px;
+      font-size: 11.5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    button.chip.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.18);
+      color: #ffffff;
+    }
+    footer {
+      margin-top: 12px;
+      color: var(--muted);
+      font-size: 11.5px;
+      line-height: 1.55;
+    }
+    footer a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    footer a:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>3D 人體模型並排對照測試</h1>
+      <div class="notice">
+        不公開測試頁｜GNM Body 目前為預覽版（2026-12-21），尚未包含姿勢變形修正（pose correctives）。兩側畫面同步旋轉與縮放，點擊任一穴位標記可同時對照位置。
+      </div>
+    </header>
+
+    <div class="toolbar" role="toolbar" aria-label="視角與標記控制">
+      <div class="btn-group" aria-label="預設視角">
+        <button type="button" class="ctl active" data-view="front">正面</button>
+        <button type="button" class="ctl" data-view="back">背面</button>
+        <button type="button" class="ctl" data-view="left">左側</button>
+        <button type="button" class="ctl" data-view="right">右側</button>
+      </div>
+      <button type="button" class="ctl active" id="toggle-markers" aria-pressed="true">穴位標記：顯示</button>
+      <button type="button" class="ctl" id="reset-view">重置</button>
+    </div>
+
+    <section class="viewers" aria-label="3D 模型同步對照">
+      <div class="pane">
+        <div class="pane-head">目前模型（MakeHuman）</div>
+        <div class="pane-canvas" id="pane-mh">
+          <div class="pane-status" id="status-mh">載入目前模型中…</div>
+        </div>
+      </div>
+      <div class="pane">
+        <div class="pane-head">GNM Body（預覽版）</div>
+        <div class="pane-canvas" id="pane-gnm">
+          <div class="pane-status" id="status-gnm">載入 GNM Body 中…</div>
+        </div>
+      </div>
+    </section>
+
+    <div class="selected-bar" id="selected-bar" aria-live="polite">
+      <div class="selected-main" id="selected-main">
+        <span class="selected-hint">點選 3D 模型上的任一穴位圓點（或下方穴位標籤），即可顯示代碼與名稱。</span>
+      </div>
+      <div class="selected-hint" id="selected-sub">單指拖曳旋轉・雙指／滾輪縮放（兩側同步）</div>
+    </div>
+
+    <section class="card" aria-label="模型規格對照">
+      <h2>模型規格比較</h2>
+      <table class="stats">
+        <thead>
+          <tr>
+            <th>項目</th>
+            <th>目前模型（MakeHuman）</th>
+            <th>GNM Body（預覽版）</th>
+          </tr>
+        </thead>
+        <tbody id="stats-body">
+          <tr><td>頂點數</td><td id="st-mh-verts">—</td><td id="st-gnm-verts">—</td></tr>
+          <tr><td>骨架關節</td><td id="st-mh-joints">—</td><td id="st-gnm-joints">—</td></tr>
+          <tr><td>檔案大小</td><td id="st-mh-size">—</td><td id="st-gnm-size">—</td></tr>
+          <tr><td>站立身高</td><td id="st-mh-height">—</td><td id="st-gnm-height">—</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card" aria-label="代表性穴位清單">
+      <h2>代表性穴位（20 處）</h2>
+      <div class="chips" id="point-chips"></div>
+    </section>
+
+    <footer>
+      <div>
+        GNM Body 3D 模型授權：Google LLC 釋出之
+        <a href="https://github.com/google/GNM" target="_blank" rel="noopener noreferrer">GNM (Generative aNthropometric Model)</a>，
+        依 <a href="/meridian-gnm-test-data/GNM-LICENSE-APACHE-2.0.txt" target="_blank" rel="noopener noreferrer">Apache License 2.0</a> 授權使用。
+        本頁已透過 GNM 姿態參數將預設 A-pose 調整為自然垂手站姿，並將 20 個代表性穴位以解剖地標對齊投射至 GNM 皮膚表面。
+      </div>
+    </footer>
+  </div>
+
+  <script type="module" src="{{JS_BASE}}/meridian-gnm-test.js"></script>
+</body>
+</html>

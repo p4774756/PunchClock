@@ -28,7 +28,10 @@ public class HomeBubbleFormatTest {
         assertEquals("今天", HomeBubbleFormat.dayLabel(today));
         assertEquals("明天", HomeBubbleFormat.dayLabel(today.plusDays(1)));
         assertEquals("昨天", HomeBubbleFormat.dayLabel(today.minusDays(1)));
-        String week = HomeBubbleFormat.dayLabel(today.plusDays(3));
+        LocalDateTime sameYearDay = today.plusDays(3).getYear() == today.getYear()
+                ? today.plusDays(3)
+                : today.minusDays(3);
+        String week = HomeBubbleFormat.dayLabel(sameYearDay);
         assertTrue(week.startsWith("週"));
     }
 

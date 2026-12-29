@@ -180,6 +180,14 @@ public final class ServerApp {
                 sf.mimeTypes.add("model/gltf-binary", "glb");
                 applyStaticCache(sf, STATIC_JS_CSS_REVALIDATE);
             });
+            /* 不公開的 GNM Body 模型對照測試頁資料（不影響既有 /meridian-data 與 Service Worker 快取）。 */
+            config.staticFiles.add(sf -> {
+                sf.hostedPath = "/meridian-gnm-test-data";
+                sf.directory = "/public/meridian-gnm-test-data";
+                sf.location = Location.CLASSPATH;
+                sf.mimeTypes.add("model/gltf-binary", "glb");
+                applyStaticCache(sf, STATIC_JS_CSS_REVALIDATE);
+            });
             config.staticFiles.add(sf -> {
                 sf.hostedPath = "/img";
                 sf.directory = "/public/img";
@@ -344,6 +352,7 @@ public final class ServerApp {
         app.get("/acupoints", ctx -> ctx.redirect("/meridian"));
         app.get("/meridian.webmanifest", ctx -> sendPwaText(ctx, "/public/meridian.webmanifest", "application/manifest+json"));
         app.get("/meridian-sw.js", ctx -> sendPwaText(ctx, "/public/meridian-sw.js", "text/javascript"));
+        app.get("/meridian-gnm-test", this::publicMeridianGnmTest);
         app.get("/console", this::adminConsole);
         app.get("/console.html", this::adminConsole);
         app.get("/index.html", ctx -> ctx.redirect("/"));
@@ -781,6 +790,13 @@ public final class ServerApp {
     private void publicMeridian(Context ctx) {
         ctx.header("Cache-Control", PAGE_CACHE);
         ctx.html(applyServerBuildTokens(readResource("/public/meridian.html")));
+    }
+
+    /** 不公開的 GNM Body 3D 模型對照測試頁（不列入導覽、禁止搜尋索引）。 */
+    private void publicMeridianGnmTest(Context ctx) {
+        ctx.header("Cache-Control", PAGE_CACHE);
+        ctx.header("X-Robots-Tag", "noindex, nofollow");
+        ctx.html(applyServerBuildTokens(readResource("/public/meridian-gnm-test.html")));
     }
 
     /** #1811 manifest 與 Service Worker：帶建置戳記（快取名稱跟著換版），不可被長快取。 */
