@@ -3,12 +3,12 @@
   "models": {
     "makehuman": {
       "label": "目前模型（MakeHuman）",
-      "url": "/meridian-data/model/meridian-white-bikini-v18.glb",
+      "url": "/meridian-data/model/meridian-white-bikini-v19.glb",
       "vertices": 64783,
       "totalVertices": 148851,
       "joints": 53,
       "glbBytes": 7384348,
-      "totalAssetBytes": 7875832,
+      "totalAssetBytes": 7897978,
       "heightMeters": 1.65
     },
     "gnm": {
