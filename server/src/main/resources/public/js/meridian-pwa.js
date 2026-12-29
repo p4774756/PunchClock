@@ -1619,6 +1619,24 @@ function mount(doc, win) {
     return (state.data.regions || []).find((r) => r.id === id) || null;
   }
 
+  /** 依「上一穴／下一穴」使用的經絡順序，取該經在網站上收錄的第一個穴位。 */
+  function first3dMeridianPoint(id) {
+    if (!state.data) return null;
+    const mer = (state.data.meridians || []).find((m) => m.id === id);
+    if (!mer) return null;
+    return (mer.codes || []).find((c) => state.byCode.has(c)) || null;
+  }
+
+  function focusFirst3dMeridianPoint(id) {
+    const first = first3dMeridianPoint(id);
+    show3dCard(first);
+    active3dCode = first;
+    if (viewer3d && viewer3d.isReady()) {
+      apply3dFilter(id, { moveCamera: false });
+      viewer3d.focusCode(first, first ? { syncMeridian: false } : { moveCamera: false });
+    }
+  }
+
   function apply3dFilter(val, opts) {
     if (!viewer3d || !viewer3d.isReady()) return;
     const reg = get3dRegion(val);
@@ -1899,6 +1917,8 @@ function mount(doc, win) {
     const idx = list.indexOf(p.code);
     if (idx === -1 || list.length < 2) return;
     const nextCode = list[(idx + dir + list.length) % list.length];
+    cancelPending3dFilter();
+    applyCancelled3dFilter();
     win.history.replaceState(null, '', win.location.pathname + win.location.search + '#/3d/' + encodeURIComponent(nextCode));
     show3dCard(nextCode);
     if (viewer3d && viewer3d.isReady()) {
@@ -1934,6 +1954,8 @@ function mount(doc, win) {
           }
         },
         onSelectPoint: (code) => {
+          cancelPending3dFilter();
+          applyCancelled3dFilter();
           win.history.replaceState(null, '', win.location.pathname + win.location.search + '#/3d/' + encodeURIComponent(code));
           show3dCard(code);
         },
@@ -1975,6 +1997,8 @@ function mount(doc, win) {
       return;
     }
     if (card3d && !card3d.hidden) {
+      cancelPending3dFilter();
+      applyCancelled3dFilter();
       show3dCard(null);
       if (viewer3d && viewer3d.isReady()) viewer3d.focusCode(null, { moveCamera: false });
       win.history.replaceState(null, '', win.location.pathname + win.location.search + '#/3d');
@@ -2023,13 +2047,12 @@ function mount(doc, win) {
     const merWanted = parse3dMeridian(win.location.hash);
     if (merWanted) {
       if (merSel3d) merSel3d.value = merWanted;
-      show3dCard(null);
       if (viewer3d && viewer3d.isReady()) {
         if (loading3d) loading3d.hidden = true;
         viewer3d.resize();
-        viewer3d.focusCode(null, { moveCamera: false });
-        apply3dFilter(merWanted);
+        focusFirst3dMeridianPoint(merWanted);
       } else {
+        focusFirst3dMeridianPoint(merWanted);
         if (loading3d) loading3d.hidden = false;
         win.requestAnimationFrame(() => { ensureViewer3d(); });
       }
@@ -2149,6 +2172,7 @@ function mount(doc, win) {
   function route() {
     if (!state.data) return;
     applyLegacyTab();
+    cancelPending3dFilter();
     const oldDemo = /^#\/3d\/(baduanjin|yijinjing|liuzijue|wuqinxi)(?:\/|$)/i.exec(String(win.location.hash || ''));
     if (oldDemo) {
       // 舊的養生功法 3D 示範網址改導回該套功法的子分頁（示範已改為 YouTube 連結）
@@ -2454,6 +2478,22 @@ function mount(doc, win) {
   });
   if (merSel3d) merSel3d.addEventListener('change', () => {
     const val = merSel3d.value;
+    const first = first3dMeridianPoint(val);
+    // 立刻更新資訊卡與網址；模型尚未載入時，onReady 會依此定位。
+    if (first) {
+      win.history.replaceState(null, '', win.location.pathname + win.location.search + '#/3d/m/' + encodeURIComponent(val));
+      show3dCard(first);
+    } else {
+      // 改看全部或依部位時，不要留下會在重新整理時還原經絡的網址。
+      const reg = get3dRegion(val);
+      if (reg && active3dCode && !(reg.codes || []).includes(active3dCode)) {
+        show3dCard(null);
+      }
+      if (parse3dMeridian(win.location.hash)) {
+        const hash = !reg && active3dCode ? '#/3d/' + encodeURIComponent(active3dCode) : '#/3d';
+        win.history.replaceState(null, '', win.location.pathname + win.location.search + hash);
+      }
+    }
     request3dFilter(val);
   });
 
@@ -2462,10 +2502,27 @@ function mount(doc, win) {
      連續快速切換時只保留最後一次選擇。 ── */
   const drawing3d = $('[data-mer-3d-drawing]');
   let filterSeq3d = 0;
+  let pending3dFilter = false;
+  let cancelled3dFilter = false;
   function setDrawing3d(on) {
     if (drawing3d) drawing3d.hidden = !on;
   }
+  function cancelPending3dFilter() {
+    // route 只會在資料載入後執行，此時下方宣告已完成初始化
+    if (!pending3dFilter) return;
+    pending3dFilter = false;
+    cancelled3dFilter = true;
+    filterSeq3d++;
+    setDrawing3d(false);
+  }
+  function applyCancelled3dFilter() {
+    if (!cancelled3dFilter) return;
+    cancelled3dFilter = false;
+    if (merSel3d) apply3dFilter(merSel3d.value, { moveCamera: false });
+  }
   function request3dFilter(val) {
+    pending3dFilter = true;
+    cancelled3dFilter = false;
     const seq = ++filterSeq3d;
     const ready = viewer3d && viewer3d.isReady();
     const isRegion = typeof val === 'string' && val.startsWith('region:');
@@ -2498,6 +2555,12 @@ function mount(doc, win) {
     }));
   }
   function apply3dFilterLater(val) {
+    pending3dFilter = false;
+    cancelled3dFilter = false;
+    if (first3dMeridianPoint(val)) {
+      focusFirst3dMeridianPoint(val);
+      return;
+    }
     const reg = get3dRegion(val);
     if (reg && active3dCode && !(reg.codes || []).includes(active3dCode)) {
       show3dCard(null);
@@ -2631,6 +2694,8 @@ function mount(doc, win) {
     if (viewer3d && viewer3d.isReady()) viewer3d.setCoverupOpacity(v / 100);
   });
   if (cardClose3d) cardClose3d.addEventListener('click', () => {
+    cancelPending3dFilter();
+    applyCancelled3dFilter();
     show3dCard(null);
     if (viewer3d && viewer3d.isReady()) viewer3d.focusCode(null, { moveCamera: false });
     win.history.replaceState(null, '', win.location.pathname + win.location.search + '#/3d');
@@ -2686,6 +2751,7 @@ function mount(doc, win) {
   function pick3dSearchResult(code) {
     const p = state.byCode.get(code);
     if (!p) return;
+    cancelPending3dFilter();
     close3dSearch(true);
     if (search3dEl) search3dEl.blur();
     set3dSearchOpen(false);
