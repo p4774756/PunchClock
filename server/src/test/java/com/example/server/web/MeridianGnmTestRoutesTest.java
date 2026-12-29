@@ -19,7 +19,7 @@ public class MeridianGnmTestRoutesTest {
         assertTrue(html.contains("noindex,nofollow"));
         assertTrue(html.contains("GNM Body"));
         assertTrue(html.contains("Apache License 2.0"));
-        assertTrue(html.contains("meridian-gnm-test.js"));
+        assertTrue(html.contains("{{SERVER_JS_BASE}}/meridian-gnm-test.js"));
 
         String js = readText("/public/js/meridian-gnm-test.js");
         assertTrue(js.contains("gnm-compare-points.json"));
