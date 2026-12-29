@@ -15,6 +15,7 @@ const YT = {
   liuzijue: { id: 'xMwGhbKDdYA', title: '六字訣' },
   wuqinxi: { id: 'wm8SreLMYA8', title: '五禽戲' },
   zuoshi: { id: 'VNc7PYAdhOU', title: '坐式八段錦', url: 'https://youtube.com/shorts/VNc7PYAdhOU' },
+  mawangdui: { id: 'jNQk0_BjdiM', title: '馬王堆導引術' },
 };
 
 // ── 極簡 DOM：只實作 bindQigongYoutube 用到的 API，讓 node:test 不必依賴瀏覽器 ──
@@ -101,7 +102,7 @@ test('養生功法：示範影片改為按鈕，初始沒有 iframe，展開後�
     assert.match(html, re, set);
     assert.ok(html.includes('id="qg-yt-slot-' + set + '" data-qg-yt-slot="' + set + '" hidden'), set + ' 播放器位置初始隱藏');
   }
-  assert.equal((html.match(/<button type="button" class="[^"]*mer-qg-yt"/g) || []).length, 5);
+  assert.equal((html.match(/<button type="button" class="[^"]*mer-qg-yt"/g) || []).length, 6);
   assert.doesNotMatch(html, /<a class="[^"]*mer-qg-yt"/, '示範影片不再是直接跳出的連結');
   const links = [...html.matchAll(/href="(https:\/\/(?:youtu\.be|(?:www\.)?youtube\.com)\/[^"]*)"/g)].map((m) => m[1]);
   assert.deepEqual(links.sort(), Object.values(YT).map((v) => v.url || 'https://youtu.be/' + v.id).sort());
@@ -109,7 +110,7 @@ test('養生功法：示範影片改為按鈕，初始沒有 iframe，展開後�
   assert.match(css, /\.mer-qg-yt-frame \{[^}]*aspect-ratio: 16 \/ 9/);
   assert.match(css, /button\.mer-qg-yt/);
   assert.match(read('js/meridian-pwa.js'), /if \(qgYt\) qgYt\.collapseAll\(\);/);
-  assert.match(read('meridian-sw.js'), /meridian-v80-/);
+  assert.match(read('meridian-sw.js'), /meridian-v81-/);
   assert.match(read('meridian-sw.js'), /MODEL_CACHE = 'meridian-model-v19'/);
   assert.doesNotMatch(html, /打卡/);
 });
@@ -288,4 +289,54 @@ test('內嵌播放：坐式八段錦離線時不載入 iframe，顯示離線提�
   assert.equal(s.hidden, false);
   assert.match(s.textContent, /目前離線，連線後即可播放內嵌影片/);
   assert.equal(s.querySelector('a').getAttribute('href'), 'https://youtube.com/shorts/VNc7PYAdhOU');
+});
+
+test('內嵌播放：馬王堆導引術點按鈕展開 jNQk0_BjdiM 的 youtube-nocookie 播放器，再點一次收合並移除 iframe', async () => {
+  const { mod, doc } = await setup();
+  assert.deepEqual(mod.QIGONG_YT_VIDEOS.mawangdui, { id: 'jNQk0_BjdiM', title: '馬王堆導引術完整動作示範影片', url: 'https://youtu.be/jNQk0_BjdiM' });
+  assert.equal(iframes(doc).length, 0, '初始沒有 iframe');
+  btn(doc, 'mawangdui').click();
+  assert.equal(iframes(doc).length, 1);
+  const f = iframes(doc)[0];
+  assert.equal(f.getAttribute('src'), 'https://www.youtube-nocookie.com/embed/jNQk0_BjdiM?rel=0&playsinline=1');
+  assert.equal(f.getAttribute('referrerpolicy'), 'strict-origin-when-cross-origin');
+  assert.match(f.getAttribute('title'), /馬王堆導引術/);
+  assert.equal(f.closest('[data-qg-yt-slot]').getAttribute('data-qg-yt-slot'), 'mawangdui');
+  assert.equal(btn(doc, 'mawangdui').textContent, '▼ 收合示範影片');
+  assert.equal(ext(doc, 'mawangdui').hidden, false);
+  btn(doc, 'mawangdui').click();
+  assert.equal(iframes(doc).length, 0);
+  assert.equal(slot(doc, 'mawangdui').hidden, true);
+  assert.equal(btn(doc, 'mawangdui').getAttribute('aria-expanded'), 'false');
+  assert.equal(btn(doc, 'mawangdui').textContent, '▶ YouTube 示範影片（完整版）');
+  assert.equal(ext(doc, 'mawangdui').hidden, true);
+});
+
+test('內嵌播放：馬王堆導引術與其他五支互斥，展開馬王堆導引術會收合前一支，反之亦然', async () => {
+  const { doc, ctl } = await setup();
+  for (const other of ['baduanjin', 'yijinjing', 'liuzijue', 'wuqinxi', 'zuoshi']) {
+    btn(doc, other).click();
+    btn(doc, 'mawangdui').click();
+    assert.equal(iframes(doc).length, 1, other);
+    assert.match(iframes(doc)[0].getAttribute('src'), /embed\/jNQk0_BjdiM\?/);
+    assert.equal(btn(doc, other).getAttribute('aria-expanded'), 'false', other);
+    assert.equal(slot(doc, other).firstChild, null, other);
+    assert.equal(ctl.openSet(), 'mawangdui');
+    btn(doc, other).click();
+    assert.equal(iframes(doc).length, 1, other);
+    assert.equal(btn(doc, 'mawangdui').getAttribute('aria-expanded'), 'false', other);
+    assert.equal(slot(doc, 'mawangdui').firstChild, null, other);
+  }
+  ctl.collapseAll();
+  assert.equal(iframes(doc).length, 0, '離開分頁時收合');
+});
+
+test('內嵌播放：馬王堆導引術離線時不載入 iframe，顯示離線提示與 YouTube 連結', async () => {
+  const { doc } = await setup(false);
+  btn(doc, 'mawangdui').click();
+  assert.equal(iframes(doc).length, 0);
+  const s = slot(doc, 'mawangdui');
+  assert.equal(s.hidden, false);
+  assert.match(s.textContent, /目前離線，連線後即可播放內嵌影片/);
+  assert.equal(s.querySelector('a').getAttribute('href'), 'https://youtu.be/jNQk0_BjdiM');
 });
