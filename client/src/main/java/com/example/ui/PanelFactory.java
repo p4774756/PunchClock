@@ -488,7 +488,7 @@ public class PanelFactory {
         CandyTextField.install(refs.lanHubTokenField, false);
         char echo = tokenField.getEchoChar() == 0 ? '•' : tokenField.getEchoChar();
         tokenField.setEchoChar(echo);
-        refs.lanHubShowTokenButton = new JToggleButton("顯示");
+        refs.lanHubShowTokenButton = CandyButton.toggle("顯示");
         refs.lanHubShowTokenButton.setFont(UiFonts.chinesePlain(12));
         refs.lanHubShowTokenButton.setFocusable(false);
         refs.lanHubShowTokenButton.setToolTipText("顯示／遮住 Token");

@@ -1082,7 +1082,7 @@ public final class UiFonts {
         scroll.getViewport().setOpaque(false);
         scroll.setOpaque(false);
 
-        JButton copyButton = new JButton("複製文字");
+        JButton copyButton = new CandyButton("複製文字", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
         copyButton.setFont(chinesePlain(12));
         copyButton.addActionListener(e -> {
             Toolkit.getDefaultToolkit().getSystemClipboard()
