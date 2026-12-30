@@ -183,10 +183,10 @@ public final class RecentValuesHelper {
                 JButton button = new JButton("\u25BE");
                 button.setFont(UiFonts.latinPlain(11));
                 button.setFocusable(false);
-                button.setBorder(BorderFactory.createMatteBorder(0, 1, 0, 0, new Color(226, 232, 240)));
+                button.setBorder(BorderFactory.createMatteBorder(0, 1, 0, 0, UiTheme.pick(NightTheme.EDGE, new Color(226, 232, 240))));
                 button.setContentAreaFilled(true);
-                button.setBackground(new Color(248, 250, 252));
-                button.setForeground(new Color(51, 65, 85));
+                button.setBackground(UiTheme.pick(NightTheme.FIELD, new Color(248, 250, 252)));
+                button.setForeground(UiTheme.pick(NightTheme.INK, new Color(51, 65, 85)));
                 button.setMargin(new Insets(0, 0, 0, 0));
                 return button;
             }
@@ -568,6 +568,7 @@ public final class RecentValuesHelper {
         closeButton.addActionListener(e -> dialog.dispose());
         actions.add(closeButton);
         content.add(actions, BorderLayout.SOUTH);
+        NightTheme.apply(content);
 
         dialog.pack();
         dialog.setMinimumSize(new Dimension(420, 280));

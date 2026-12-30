@@ -4,6 +4,7 @@ import javax.swing.AbstractButton;
 import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
+import javax.swing.JToggleButton;
 import javax.swing.Timer;
 import javax.swing.event.ChangeListener;
 import javax.swing.plaf.basic.BasicButtonUI;
@@ -141,6 +142,39 @@ public final class CandyButton extends JButton {
         return buttonSize;
     }
 
+    /** 切換按鈕（顯示／遮住 Token 等）也用同一套主題畫法，保留 JToggleButton 的切換行為。 */
+    static JToggleButton toggle(String text) {
+        return new JToggleButton(text) {
+            @Override
+            public void updateUI() {
+                installToggle(this);
+            }
+        };
+    }
+
+    static void installToggle(JToggleButton button) {
+        if (button.getUI() instanceof CandyButtonUI) {
+            return;
+        }
+        button.putClientProperty(MARK, Boolean.TRUE);
+        button.setUI(new CandyButtonUI(Variant.SECONDARY, Size.MEDIUM));
+        button.setOpaque(false);
+        button.setContentAreaFilled(false);
+        button.setBorderPainted(false);
+        button.setFocusPainted(false);
+        button.setRolloverEnabled(true);
+        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        button.setBackground(ClassicBevel.FACE);
+        button.setForeground(Variant.SECONDARY.ink);
+    }
+
+    private static boolean isLatched(AbstractButton b) {
+        if (b instanceof CandyButton) {
+            return ((CandyButton) b).isSunken();
+        }
+        return b.isEnabled() && b instanceof JToggleButton && b.isSelected();
+    }
+
     private static final class CandyButtonUI extends BasicButtonUI {
         private static final Color LATCHED_FACE = UiTheme.pick(new Color(0x3A, 0x33, 0x0A), new Color(0xE2, 0xE2, 0xE2));
         private static final int TOP = 2;
@@ -240,7 +274,7 @@ public final class CandyButton extends JButton {
             boolean enabled = b.isEnabled();
             Color ink = enabled ? variant.ink : CandyButton.disabledInk(UiTheme.bbs());
             boolean held = enabled && b.getModel().isPressed() && b.getModel().isArmed();
-            boolean latched = b instanceof CandyButton && ((CandyButton) b).isSunken();
+            boolean latched = isLatched(b);
             boolean pressed = held || latched;
             int x = 2;
             int w = Math.max(12, c.getWidth() - 4);
@@ -288,7 +322,7 @@ public final class CandyButton extends JButton {
         private void follow(AbstractButton b) {
             float nextOffset = 0;
             float nextLip = buttonSize.depth;
-            boolean latched = b instanceof CandyButton && ((CandyButton) b).isSunken();
+            boolean latched = isLatched(b);
             if (b.isEnabled() && b.getModel().isPressed() && b.getModel().isArmed()) {
                 nextOffset = PRESS;
                 nextLip = 1;

@@ -174,7 +174,8 @@ public final class NightTheme {
         UIManager.put("EditorPane.foreground", INK);
         UIManager.put("TextPane.background", FIELD);
         UIManager.put("TextPane.foreground", INK);
-        UIManager.put("ToggleButton.foreground", INK);
+        // 原生切換按鈕（Aqua 等）是淺色底，預設用黑字；主題化的切換按鈕自行繪製。
+        UIManager.put("ToggleButton.foreground", Color.BLACK);
         UIManager.put("RadioButton.background", PANEL);
         UIManager.put("CheckBox.background", PANEL);
     }
@@ -244,6 +245,12 @@ public final class NightTheme {
             component.setForeground(EDGE);
         } else if (component instanceof JLabel) {
             styleLabel((JLabel) component);
+        } else if (component instanceof javax.swing.JToggleButton
+                && !(component instanceof javax.swing.JCheckBox)
+                && !(component instanceof javax.swing.JRadioButton)
+                && !(component instanceof CandySwitch)
+                && styleToggle((javax.swing.JToggleButton) component)) {
+            // 一般切換按鈕已套用主題；勾選框、自訂開關與選檔面板維持原樣。
         } else if (component instanceof AbstractButton) {
             AbstractButton button = (AbstractButton) component;
             if (!isSemantic(button.getForeground())) {
@@ -272,6 +279,28 @@ public final class NightTheme {
     private static boolean SwingUtilitiesAncestorIsCombo(Component component) {
         return javax.swing.SwingUtilities.getAncestorOfClass(JComboBox.class, component) != null
                 || javax.swing.SwingUtilities.getAncestorOfClass(JSpinner.class, component) != null;
+    }
+
+    /** 只處理 Swing 預設外觀的切換按鈕，不覆蓋元件自己客製的 UI。 */
+    private static boolean styleToggle(javax.swing.JToggleButton button) {
+        if (Boolean.TRUE.equals(button.getClientProperty(CandyButton.MARK))) {
+            return true;
+        }
+        if (javax.swing.SwingUtilities.getAncestorOfClass(javax.swing.JFileChooser.class, button) != null
+                || javax.swing.SwingUtilities.getAncestorOfClass(javax.swing.JColorChooser.class, button) != null) {
+            return false;
+        }
+        javax.swing.plaf.ButtonUI ui = button.getUI();
+        if (ui != null) {
+            String name = ui.getClass().getName();
+            boolean stock = name.startsWith("javax.swing.") || name.startsWith("com.apple.")
+                    || name.startsWith("com.sun.java.swing.") || name.startsWith("apple.laf.");
+            if (!stock) {
+                return false;
+            }
+        }
+        CandyButton.installToggle(button);
+        return true;
     }
 
     private static void styleButton(JButton button) {
