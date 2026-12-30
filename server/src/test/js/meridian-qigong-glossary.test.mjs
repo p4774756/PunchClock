@@ -27,8 +27,10 @@ test('養生功法註解：術語皆有定義，並存在於功法卡片中', as
     assert.ok(used.has(term), term + ' 未出現在功法卡片');
   }
   assert.equal(g['頂髖'], '上半身與雙腳不動，把髖部（骨盆）往側邊推出；拉弓方向的反側頂出，使側腰與脅肋拉長');
-  assert.deepEqual(findQigongTerms('下丹田、丹田、百會虛領與虛領').map((f) => [f.text, f.term]),
-    [['下丹田', '丹田'], ['百會虛領', '百會虛領'], ['虛領', '虛領']]);
+  assert.deepEqual(findQigongTerms('下丹田、丹田、虛領').map((f) => [f.text, f.term]),
+    [['下丹田', '丹田'], ['虛領', '虛領']]);
+  assert.equal(Object.keys(g).length, 12);
+  for (const t of ['百會虛領', '立項豎脊', '八字掌', '虎爪', '猿鉤', '熊掌', '虎口', '握固', '通天指', '鳴天鼓', '坐腕', '逆腹式呼吸', '提肛', '內視', '意守']) assert.equal(t in g, false, t);
   assert.deepEqual(findQigongTerms('頂髖，再次頂髖').map((f) => f.term), ['頂髖']);
 });
 

@@ -548,29 +548,30 @@ export function isRulesHash(hash) {
   return parseHash(hash) === 'rules';
 }
 
-/** 養生功法分頁：八段錦、易筋經、六字訣、五禽戲、坐式八段錦、馬王堆導引術、十二段錦由上往下接在同一頁長捲動；網址 #/qigong 開頁首，#/qigong/<功法>、#/baduanjin、#/yijinjing、#/liuzijue、#/wuqinxi、#/zuoshi、#/seated-baduanjin、#/mawangdui、#/shierduanjin 開養生功法並捲到該套功法。 */
-export const QIGONG_TABS = ['baduanjin', 'yijinjing', 'liuzijue', 'wuqinxi', 'zuoshi', 'mawangdui', 'shierduanjin'];
-export const QIGONG_LABEL = { baduanjin: '八段錦', yijinjing: '易筋經', liuzijue: '六字訣', wuqinxi: '五禽戲', zuoshi: '坐式八段錦', mawangdui: '馬王堆導引術', shierduanjin: '十二段錦' };
-const QIGONG_HASH = /^(?:qigong(?:\/(baduanjin|yijinjing|liuzijue|wuqinxi|zuoshi|seated-baduanjin|mawangdui|shierduanjin))?|(baduanjin|yijinjing|liuzijue|wuqinxi|zuoshi|seated-baduanjin|mawangdui|shierduanjin))\/?$/i;
+/** 養生功法分頁：易筋經、馬王堆導引術由上往下接在同一頁長捲動；網址 #/qigong 開頁首，#/qigong/<功法>、#/yijinjing、#/mawangdui 開養生功法並捲到該套功法。 */
+export const QIGONG_TABS = ['yijinjing', 'mawangdui'];
+export const QIGONG_LABEL = { yijinjing: '易筋經', mawangdui: '馬王堆導引術' };
+const QIGONG_HASH = /^(?:qigong(?:\/(yijinjing|mawangdui))?|(yijinjing|mawangdui))\/?$/i;
+// 已移除功法的舊網址，以及不存在的養生功法子網址：統一開養生功法頁首
+const QIGONG_LEGACY_HASH = /^(?:qigong\/.+|(?:baduanjin|liuzijue|wuqinxi|zuoshi|seated-baduanjin|shierduanjin)(?:\/.*)?)$/i;
 
-/** 養生功法分頁網址：不是養生功法網址回傳 null；#/qigong 回傳 'qigong'（停在頁首），指定功法時回傳該功法代碼。 */
+export function isLegacyQigongHash(hash) {
+  const h = parseHash(hash);
+  return !!h && !QIGONG_HASH.test(h) && QIGONG_LEGACY_HASH.test(h);
+}
+
+/** 養生功法分頁網址：不是養生功法網址回傳 null；#/qigong 與舊網址回傳 'qigong'（停在頁首），指定功法時回傳該功法代碼。 */
 export function qigongTabFromHash(hash) {
   const h = parseHash(hash);
   const m = h ? QIGONG_HASH.exec(h) : null;
-  if (!m) return null;
-  const set = (m[1] || m[2] || 'qigong').toLowerCase();
-  return set === 'seated-baduanjin' ? 'zuoshi' : set;
+  if (!m) return isLegacyQigongHash(hash) ? 'qigong' : null;
+  return (m[1] || m[2] || 'qigong').toLowerCase();
 }
 
 /** 養生功法示範影片：點按鈕才在原地載入 youtube-nocookie 內嵌播放器，收合時把 iframe 從 DOM 移除以停止播放。 */
 export const QIGONG_YT_VIDEOS = {
-  baduanjin: { id: 'acgew9JEH1c', title: '八段錦完整動作示範影片', url: 'https://youtu.be/acgew9JEH1c' },
   yijinjing: { id: '3AGco6h3FtM', title: '易筋經完整動作示範影片', url: 'https://youtu.be/3AGco6h3FtM' },
-  liuzijue: { id: 'xMwGhbKDdYA', title: '六字訣完整動作示範影片', url: 'https://youtu.be/xMwGhbKDdYA' },
-  wuqinxi: { id: 'wm8SreLMYA8', title: '五禽戲完整動作示範影片', url: 'https://youtu.be/wm8SreLMYA8' },
-  zuoshi: { id: 'VNc7PYAdhOU', title: '坐式八段錦示範影片', url: 'https://youtube.com/shorts/VNc7PYAdhOU' },
   mawangdui: { id: 'jNQk0_BjdiM', title: '馬王堆導引術完整動作示範影片', url: 'https://youtu.be/jNQk0_BjdiM' },
-  shierduanjin: { id: 'j2IH607Rb3I', title: '十二段錦完整動作示範影片', url: 'https://youtu.be/j2IH607Rb3I' },
 };
 export const QIGONG_YT_LABEL_OPEN = '▶ YouTube 示範影片（完整版）';
 export const QIGONG_YT_LABEL_CLOSE = '▼ 收合示範影片';
@@ -582,7 +583,7 @@ export function qigongYoutubeEmbedSrc(id) {
 }
 
 /**
- * 綁定養生功法的七顆示範影片按鈕。回傳 { collapseAll, openSet }：
+ * 綁定養生功法的兩顆示範影片按鈕。回傳 { collapseAll, openSet }：
  * collapseAll 收合目前展開的播放器並移除 iframe（離開養生功法分頁時呼叫）。
  */
 export function bindQigongYoutube(doc, win) {
@@ -683,12 +684,7 @@ export function bindQigongYoutube(doc, win) {
   return { collapseAll, openSet: () => open };
 }
 
-/** 八段錦分頁的網址 #/baduanjin。 */
-export function isBaduanjinHash(hash) {
-  return parseHash(hash) === 'baduanjin';
-}
-
-/** 養生功法分頁的網址（含八段錦、易筋經、六字訣、五禽戲、坐式八段錦的舊網址，以及馬王堆導引術、十二段錦）。 */
+/** 養生功法分頁的網址（含已移除功法的舊網址）。 */
 export function isQigongHash(hash) {
   return qigongTabFromHash(hash) !== null;
 }
@@ -848,7 +844,7 @@ export function cycleChipKey(keys, current, delta) {
   return list[wrapCursor(i < 0 ? 0 : i, delta, list.length)];
 }
 
-/** 1–3 對應上方三個分頁：3D、經絡規則、八段錦。 */
+/** 1–3 對應上方三個分頁：3D、經絡規則、養生功法。 */
 export const TAB_KEYS = { 1: '3d', 2: 'rules', 3: 'qigong' };
 
 /** 穴位分頁的篩選方式：依經絡／依部位。 */
@@ -1214,7 +1210,7 @@ function mount(doc, win) {
 
   /** 切換上方分頁：points（穴位）回清單並保留目前的依經絡／依部位篩選，rules 開經絡規則頁，qigong 開養生功法。 */
   function switchTab(tab) {
-    if (tab === 'qigong' || tab === 'baduanjin') {
+    if (tab === 'qigong') {
       if (bView && !bView.hidden) return;
       win.location.hash = '#/qigong';
       return;
@@ -2103,7 +2099,7 @@ function mount(doc, win) {
     win.location.hash = '#/3d/m/' + encodeURIComponent(id);
   }
 
-  /* ── 養生功法分頁：八段錦 → 易筋經 → 六字訣 → 五禽戲 → 坐式八段錦 → 馬王堆導引術 → 十二段錦，同一頁由上往下長捲動 ── */
+  /* ── 養生功法分頁：易筋經 → 馬王堆導引術，同一頁由上往下長捲動 ── */
   let qgShown = false;
   let qgTop = 0;
   let qgLastHash = null;
@@ -2128,7 +2124,14 @@ function mount(doc, win) {
     const hash = String(win.location.hash || '');
     const hashChanged = qgLastHash !== hash;
     qgLastHash = hash;
-    if (QIGONG_TABS.includes(tab)) {
+    if (isLegacyQigongHash(hash)) {
+      // 舊功法網址：改寫成養生功法網址並回到頁首
+      qgTop = 0;
+      if (typeof bScroll.scrollTo === 'function') bScroll.scrollTo({ top: 0, behavior: 'auto' });
+      bScroll.scrollTop = 0;
+      win.history.replaceState(null, '', win.location.pathname + win.location.search + '#/qigong');
+      qgLastHash = '#/qigong';
+    } else if (QIGONG_TABS.includes(tab)) {
       // 網址指定某一套功法：捲到該套功法的開頭
       if (reenter || hashChanged) scrollQigongTo(qigongSetEl(tab));
     } else if (reenter) {
@@ -2142,15 +2145,9 @@ function mount(doc, win) {
     showQigongTab(tab, reenter);
   }
 
-  /** 八段錦口訣往下跳：把該式說明卡片捲到捲動區頂端（卡片本身留一點上緣空隙）。 */
-  function jumpToBaduanjinForm(form) {
-    if (!bScroll) return;
-    scrollQigongTo(bScroll.querySelector('[data-bdj-form="' + String(form).replace(/[^0-9]/g, '') + '"]'));
-  }
-
-  /** 易筋經一覽／六字訣速查／五禽戲一覽／坐式八段錦一覽／馬王堆導引術一覽／十二段錦一覽往下跳：捲到該勢／該字訣／該式的說明卡片。 */
+  /** 易筋經一覽／馬王堆導引術一覽往下跳：捲到該勢／該式的說明卡片。 */
   function jumpToQigongForm(ref) {
-    const m = /^(yjj|lz|wq|zs|mwd|sdj):([0-9]{1,2})$/.exec(String(ref || ''));
+    const m = /^(yjj|mwd):([0-9]{1,2})$/.exec(String(ref || ''));
     if (!m || !bScroll) return;
     scrollQigongTo(bScroll.querySelector('[data-' + m[1] + '-form="' + m[2] + '"]'));
   }
@@ -2175,7 +2172,7 @@ function mount(doc, win) {
     if (!state.data) return;
     applyLegacyTab();
     cancelPending3dFilter();
-    const oldDemo = /^#\/3d\/(baduanjin|yijinjing|liuzijue|wuqinxi)(?:\/|$)/i.exec(String(win.location.hash || ''));
+    const oldDemo = /^#\/3d\/(baduanjin|yijinjing|liuzijue|wuqinxi|zuoshi|seated-baduanjin|shierduanjin)(?:\/|$)/i.exec(String(win.location.hash || ''));
     if (oldDemo) {
       // 舊的養生功法 3D 示範網址改導回該套功法的子分頁（示範已改為 YouTube 連結）
       win.location.replace(win.location.pathname + win.location.search + '#/' + oldDemo[1].toLowerCase());
@@ -2431,11 +2428,6 @@ function mount(doc, win) {
   if (bView) qgYt = bindQigongYoutube(doc, win);
 
   if (bView) bView.addEventListener('click', (e) => {
-    const jump = e.target.closest && e.target.closest('[data-bdj-jump]');
-    if (jump) {
-      jumpToBaduanjinForm(jump.getAttribute('data-bdj-jump'));
-      return;
-    }
     const setJump = e.target.closest && e.target.closest('[data-qg-jump-set]');
     if (setJump) {
       scrollQigongTo(qigongSetEl(setJump.getAttribute('data-qg-jump-set')));
@@ -2449,14 +2441,6 @@ function mount(doc, win) {
     const a = e.target.closest && e.target.closest('[data-qg-meridian]');
     // 從養生功法點關聯經絡進 3D：記下可以回到原頁，「◀ 回清單」與 Esc 會回到原本子分頁的捲動位置
     if (a) state.fromList = true;
-  });
-  if (bView) bView.addEventListener('keydown', (e) => {
-    // 六字訣速查列可用 Enter／空白鍵往下跳到該字訣說明
-    if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
-    const row = e.target && e.target.closest && e.target.closest('[data-qg-jump][role="button"]');
-    if (!row) return;
-    e.preventDefault();
-    jumpToQigongForm(row.getAttribute('data-qg-jump'));
   });
   const rulesOpen = $('[data-mer-rules-open]');
   if (rulesOpen) rulesOpen.addEventListener('click', () => {
