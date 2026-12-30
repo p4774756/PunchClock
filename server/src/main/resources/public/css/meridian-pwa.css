@@ -960,7 +960,7 @@ button { font: inherit; }
   }
 }
 
-/* ── 八段錦分頁：沿用經絡規則頁的卡片樣式，口訣總覽、練習要點與預備勢／八式／收勢 ── */
+/* ── 養生功法分頁：沿用經絡規則頁的卡片樣式 ── */
 .mer-bdj-poem { list-style: none; margin: 0.3rem 0 0.1rem; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem 0.5rem; counter-reset: bdj; }
 .mer-bdj-poem li { counter-increment: bdj; display: flex; align-items: baseline; gap: 0.35rem; border: 1px solid var(--m-line); padding: 0.3rem 0.4rem; color: var(--m-white); line-height: 1.45; }
 .mer-bdj-poem li::before { content: counter(bdj); flex: none; color: var(--m-yellow); font-weight: 700; }
@@ -980,21 +980,12 @@ button { font: inherit; }
 @media (pointer: coarse) { .mer-bdj-chip { min-height: 44px; } }
 @media (max-width: 340px) { .mer-bdj-poem { grid-template-columns: minmax(0, 1fr); } }
 
-/* ── 養生功法：八段錦／易筋經／六字訣子分頁膠囊，與六字訣速查表 ── */
+/* ── 養生功法：快速跳轉膠囊 ── */
 .mer-qg-sub { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; padding: 0.45rem 0.6rem 0.1rem; }
 .mer-qg-pill { min-height: 36px; border: 1px solid var(--m-cyan); background: #000; color: var(--m-cyan); font: inherit; cursor: pointer; padding: 0 0.3rem; white-space: nowrap; }
 .mer-qg-pill.is-on { background: var(--m-yellow); border-color: var(--m-yellow); color: #000; font-weight: 700; }
 .mer-qg-pill:focus-visible { outline: 2px dashed var(--m-cyan); outline-offset: -2px; }
 .mer-qg-intro { margin: 0.25rem 0 0.35rem; line-height: 1.6; color: var(--m-fg); }
-.mer-lz-quick { margin: 0.3rem 0 0.2rem; }
-.mer-lz-qrow { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr); gap: 0.2rem 0.5rem; border: 1px solid var(--m-line); padding: 0.35rem 0.45rem; margin-bottom: 0.35rem; }
-.mer-lz-qchar { color: var(--m-yellow); font-weight: 700; font-size: 1.25rem; line-height: 1.4; text-align: center; }
-.mer-lz-qbody { margin: 0; display: flex; flex-direction: column; gap: 0.1rem; line-height: 1.5; min-width: 0; }
-.mer-lz-qpron b { color: var(--m-cyan); }
-.mer-lz-qmap i { font-style: normal; color: var(--m-cyan); }
-.mer-lz-qeff { color: var(--m-green); }
-.mer-lz-qlegend { margin: 0.2rem 0 0; color: #aaa; font-size: 0.8rem; line-height: 1.5; }
-.mer-lz-pron { line-height: 1.6; margin: 0.35rem 0 0; }
 @media (pointer: coarse) { .mer-qg-pill { min-height: 44px; } }
 @media (max-width: 340px) { .mer-qg-pill { font-size: 0.92rem; } }
 /* 養生功法：YouTube 示範影片連結 */
@@ -1138,7 +1129,7 @@ button.mer-qg-yt { font-family: inherit; font-size: inherit; line-height: inheri
 @keyframes mer-3d-drawing-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .mer-3d-drawing-dot { animation: none; } }
 
-/* ── 八段錦口訣：每一條都是往下跳到該式說明的連結 ── */
+/* ── 養生功法一覽：每一條都是往下跳到該式說明的連結 ── */
 .mer-bdj-poem li:has(.mer-bdj-jump) { padding: 0; }
 .mer-bdj-jump {
   flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 0.3rem; width: 100%;
@@ -1147,26 +1138,20 @@ button.mer-qg-yt { font-family: inherit; font-size: inherit; line-height: inheri
 }
 .mer-bdj-jump-text { flex: 1; min-width: 0; text-decoration: underline; text-decoration-style: dotted; text-decoration-color: var(--m-cyan); text-underline-offset: 0.2em; }
 .mer-bdj-jump-arrow { flex: none; color: var(--m-cyan); font-size: 0.85em; }
-/* 五禽戲一覽：文字只佔本身寬度，點狀底線不會延伸到 ↓ 前面看起來像刪節號 */
+/* 馬王堆導引術一覽：文字只佔本身寬度，點狀底線不會延伸到 ↓ 前面看起來像刪節號 */
 .mer-wq-list .mer-bdj-jump-text { flex: 0 1 auto; }
 .mer-bdj-jump:hover, .mer-bdj-jump:focus-visible { background: #001a33; }
 .mer-bdj-jump:active { background: #0000aa; color: #fff; }
 .mer-bdj-jump:focus-visible { outline: 2px dashed var(--m-cyan); outline-offset: -2px; }
-.mer-bdj-card[data-bdj-form] { scroll-margin-top: 0.5rem; }
 @media (pointer: coarse) { .mer-bdj-jump { min-height: 44px; align-items: center; } }
 
-/* ── 養生功法：八段錦 → 易筋經 → 六字訣 → 五禽戲 → 坐式八段錦 → 馬王堆導引術 → 十二段錦同一頁長捲動，頂端七顆快速跳轉按鈕排成 3 列 × 2 欄，第七顆十二段錦獨佔最後一列 ── */
+/* ── 養生功法：易筋經 → 馬王堆導引術同一頁長捲動，頂端兩顆快速跳轉按鈕並排 ── */
 .mer-qg-jumpbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; margin: 0 0 0.6rem; }
 .mer-qg-setjump span { color: inherit; font-size: 0.85em; }
-.mer-qg-jumpbar .mer-qg-setjump[data-qg-jump-set="shierduanjin"] { grid-column: 1 / -1; }
 .mer-qg-set { display: block; }
 .mer-qg-set + .mer-qg-set { margin-top: 1.1rem; padding-top: 0.8rem; border-top: 2px dashed var(--m-line); }
 .mer-qg-set-title { margin: 0 0 0.5rem; padding: 0.25rem 0.5rem; color: #000; background: var(--m-yellow); font-size: 1.2rem; letter-spacing: 0.12em; }
-.mer-lz-qrow[data-qg-jump] { position: relative; cursor: pointer; padding-right: 1.4rem; }
-.mer-lz-qrow[data-qg-jump]:hover, .mer-lz-qrow[data-qg-jump]:focus-visible { background: #001a33; }
-.mer-lz-qrow[data-qg-jump]:focus-visible { outline: 2px dashed var(--m-cyan); outline-offset: -2px; }
-.mer-lz-qarrow { position: absolute; right: 0.45rem; top: 0.35rem; color: var(--m-cyan); font-size: 0.9em; }
-.mer-bdj-card[data-yjj-form], .mer-bdj-card[data-lz-form], .mer-bdj-card[data-wq-form], .mer-bdj-card[data-zs-form], .mer-bdj-card[data-mwd-form], .mer-bdj-card[data-sdj-form] { scroll-margin-top: 0.5rem; }
+.mer-bdj-card[data-yjj-form], .mer-bdj-card[data-mwd-form] { scroll-margin-top: 0.5rem; }
 
 /* ── OKI-751：3D 控制區改版——上方只留一列「經絡＋搜尋」，視角／圖層／姿勢／服裝改為貼在 3D 右上邊緣的半透明浮動小按鈕 ── */
 .mer-3d-toprow {
