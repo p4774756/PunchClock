@@ -1482,14 +1482,14 @@ export function createMeridian3DViewer(opts) {
     }
 
     // 心包經 PC1→PC3 的貼膚導引點（不顯示、不可點），讓舉手時經絡線沿腋前與上臂內側走，不橫跨空中。
-    for (const code of ['PCW1', 'PCW2']) {
+    for (const code of ['PCW1', 'PCW2', 'HTW1', 'HTW2', 'HTW3']) {
       for (let side = 0; side < 2; side++) {
         const dot = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ visible: false }));
         dot.visible = false;
         markerGroup.add(dot);
         markers.push({
           code,
-          meridianId: 'PC',
+          meridianId: code.startsWith('HT') ? 'HT' : 'PC',
           side,
           surface: new THREE.Vector3(),
           pos: new THREE.Vector3(),

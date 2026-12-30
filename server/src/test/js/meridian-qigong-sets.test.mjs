@@ -105,7 +105,7 @@ test('養生功法：八段錦、易筋經、六字訣、五禽戲由上往下�
   for (const m of zsMers) assert.ok(allowed.has(m), '坐式八段錦關聯經絡 ' + m);
   assert.equal((view.match(/data-bdj-jump="[1-8]"/g) || []).length, 8);
   assert.doesNotMatch(view, /僅供學習參考/, '內容區不重複免責文字');
-  assert.match(read('meridian-sw.js'), /meridian-v84-/);
+  assert.match(read('meridian-sw.js'), /meridian-v85-/);
 });
 
 test('養生功法：馬王堆導引術為第六套，含起勢、十二式、收勢與對應十二正經', () => {
@@ -197,7 +197,7 @@ test('養生功法：3D 動作示範已移除，穴位 3D 模型與手動姿勢�
   // 舊的示範網址導回對應的養生功法子分頁
   assert.match(pwa, /#\\\/3d\\\/\(baduanjin\|yijinjing\|liuzijue\|wuqinxi\)/);
   assert.doesNotMatch(html, /打卡/);
-  assert.match(read('meridian-sw.js'), /meridian-v84-/);
+  assert.match(read('meridian-sw.js'), /meridian-v85-/);
   assert.match(read('meridian-sw.js'), /MODEL_CACHE = 'meridian-model-v19'/);
 });
 
