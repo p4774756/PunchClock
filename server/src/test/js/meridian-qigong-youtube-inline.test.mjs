@@ -111,7 +111,7 @@ test('養生功法：示範影片改為按鈕，初始沒有 iframe，展開後�
   assert.match(css, /\.mer-qg-yt-frame \{[^}]*aspect-ratio: 16 \/ 9/);
   assert.match(css, /button\.mer-qg-yt/);
   assert.match(read('js/meridian-pwa.js'), /if \(qgYt\) qgYt\.collapseAll\(\);/);
-  assert.match(read('meridian-sw.js'), /meridian-v85-/);
+  assert.match(read('meridian-sw.js'), /meridian-v86-/);
   assert.match(read('meridian-sw.js'), /MODEL_CACHE = 'meridian-model-v19'/);
   assert.doesNotMatch(html, /打卡/);
 });
