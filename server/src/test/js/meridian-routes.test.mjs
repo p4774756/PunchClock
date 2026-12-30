@@ -136,10 +136,54 @@ test('全部 14 條經絡路線相鄰兩點（含導引點）距離皆不超過 
   }
 });
 
-test('meridian-3d.js 自動從經絡 paths 註冊導引點並升級快取至 meridian-v87', () => {
+test('meridian-3d.js 自動從經絡 paths 註冊導引點並升級快取至 meridian-v88', () => {
   const js = readFileSync(join(publicRoot, 'js/meridian-3d.js'), 'utf8');
   assert.match(js, /guideSeen/);
   assert.ok(!js.includes("'PCW1', 'PCW2', 'HTW1'"), '不應再寫死 5 個導引點陣列');
   const sw = readFileSync(join(publicRoot, 'meridian-sw.js'), 'utf8');
-  assert.match(sw, /meridian-v87-/);
+  assert.match(sw, /meridian-v88-/);
+});
+
+test('LU6 孔最左右兩側皆位於 LU5–LU9 連線附近，且在 LU5 與 LU7 之間', () => {
+  const distToLine = (p, a, b) => {
+    const ab = b.map((v, i) => v - a[i]);
+    const ap = p.map((v, i) => v - a[i]);
+    const t = ap.reduce((sum, v, i) => sum + v * ab[i], 0) / ab.reduce((sum, v) => sum + v * v, 0);
+    return Math.hypot(...p.map((v, i) => v - (a[i] + t * ab[i])));
+  };
+  const stored = (code, side) => ptByCode.get(code).pts[side].slice(0, 3);
+  const lu = coords.meridians.find((m) => m.id === 'LU');
+  const path = lu.paths.find((p) => p.includes('LU6'));
+  assert.ok(path, '肺經缺少 LU6');
+  const segment = path.slice(path.indexOf('LU5'), path.indexOf('LU7') + 1);
+
+  for (const side of [0, 1]) {
+    for (const get of [
+      (code) => stored(code, side),
+      (code) => evalRestPos(code, side),
+    ]) {
+      const a = get('LU5'), p = get('LU6'), w = get('LU7'), b = get('LU9');
+      const d = distToLine(p, a, b);
+      assert.ok(d < 0.003, 'LU6 side=' + side + ' 距離 LU5–LU9 連線 ' + d.toFixed(4) + 'm');
+      assert.ok(p[1] < a[1] && p[1] > w[1], 'LU6 應在 LU5 與 LU7 之間');
+      assert.ok(Math.abs(p[0]) > Math.abs(a[0]) && Math.abs(p[0]) < Math.abs(w[0]),
+        'LU6 應位於 LU5 與 LU7 的橈向位置之間');
+    }
+    for (let i = 0; i < segment.length; i++) {
+      const p = evalRestPos(segment[i], side);
+      assert.equal(skin.bindings[segment[i]][side][0], 0, segment[i] + ' 應綁定 Human.body');
+      if (segment[i] !== 'LU7') {
+        const d = distToLine(p, evalRestPos('LU5', side), evalRestPos('LU9', side));
+        assert.ok(d < 0.003, segment[i] + ' side=' + side + ' 偏離前臂肺經路線 ' + d.toFixed(4) + 'm');
+      }
+      if (i > 0) {
+        const prev = evalRestPos(segment[i - 1], side);
+        assert.ok(p[1] < prev[1], segment[i] + ' 應依序往手腕前進');
+        assert.ok(Math.abs(p[0]) >= Math.abs(prev[0]) - 0.0005, segment[i] + ' 不應向尺側內凹');
+      }
+    }
+  }
+  const r = evalRestPos('LU6', 0), l = evalRestPos('LU6', 1);
+  assert.ok(Math.abs(r[0] + l[0]) < 0.001 && Math.abs(r[1] - l[1]) < 0.001 && Math.abs(r[2] - l[2]) < 0.001,
+    'LU6 左右應對稱');
 });
