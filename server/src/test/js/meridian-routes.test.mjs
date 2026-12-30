@@ -1,0 +1,145 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const publicRoot = join(process.cwd(), 'server/src/main/resources/public');
+const coords = JSON.parse(readFileSync(join(publicRoot, 'meridian-data/acupoints-3d.json'), 'utf8'));
+const skin = JSON.parse(readFileSync(join(publicRoot, 'meridian-data/acupoints-3d-skin-v16.json'), 'utf8'));
+const glbBuf = readFileSync(join(publicRoot, 'meridian-data/model/meridian-white-bikini-v19.glb'));
+
+function parseGlbMesh(buf) {
+  const jsonLen = buf.readUInt32LE(12);
+  const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
+  const binStart = 20 + jsonLen + 8;
+  const bin = buf.subarray(binStart);
+
+  function readAccessor(idx) {
+    const acc = gltf.accessors[idx];
+    const bv = gltf.bufferViews[acc.bufferView];
+    const off = (bv.byteOffset || 0) + (acc.byteOffset || 0);
+    const numComp = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }[acc.type];
+    const total = acc.count * numComp;
+    if (acc.componentType === 5126) {
+      const out = new Float32Array(total);
+      for (let i = 0; i < total; i++) out[i] = bin.readFloatLE(off + i * 4);
+      return out;
+    }
+    if (acc.componentType === 5125) {
+      const out = new Uint32Array(total);
+      for (let i = 0; i < total; i++) out[i] = bin.readUInt32LE(off + i * 4);
+      return out;
+    }
+    if (acc.componentType === 5123) {
+      const out = new Uint16Array(total);
+      for (let i = 0; i < total; i++) out[i] = bin.readUInt16LE(off + i * 2);
+      return out;
+    }
+    throw new Error('Unsupported componentType: ' + acc.componentType);
+  }
+
+  const humanNode = gltf.nodes.find((n) => n.name === 'Human');
+  const mesh = gltf.meshes[humanNode.mesh];
+  const byMat = new Map();
+  for (const prim of mesh.primitives) {
+    const matName = gltf.materials[prim.material].name;
+    const pos = readAccessor(prim.attributes.POSITION);
+    const indices = readAccessor(prim.indices);
+    const triSet = new Set();
+    for (let t = 0; t < indices.length; t += 3) {
+      const a = indices[t], b = indices[t + 1], c = indices[t + 2];
+      const s = [a, b, c].sort((x, y) => x - y);
+      triSet.add(s[0] + ',' + s[1] + ',' + s[2]);
+    }
+    byMat.set(matName, { pos, indices, triSet, vertCount: pos.length / 3 });
+  }
+  return byMat;
+}
+
+const meshByMat = parseGlbMesh(glbBuf);
+const ptByCode = new Map(coords.points.map((p) => [p.code, p]));
+const matNames = skin.mats || [];
+
+function evalRestPos(code, side = 0) {
+  const arr = skin.bindings[code];
+  if (arr && arr.length) {
+    const rec = arr[Math.min(side, arr.length - 1)];
+    const [matIdx, i0, i1, i2, u, v, w] = rec;
+    const prim = meshByMat.get(matNames[matIdx]);
+    if (prim) {
+      const P = prim.pos;
+      return [
+        u * P[i0 * 3] + v * P[i1 * 3] + w * P[i2 * 3],
+        u * P[i0 * 3 + 1] + v * P[i1 * 3 + 1] + w * P[i2 * 3 + 1],
+        u * P[i0 * 3 + 2] + v * P[i1 * 3 + 2] + w * P[i2 * 3 + 2],
+      ];
+    }
+  }
+  const pt = ptByCode.get(code);
+  if (pt) return pt.pts[Math.min(side, pt.pts.length - 1)].slice(0, 3);
+  throw new Error('Missing point: ' + code);
+}
+
+test('全部 14 條經絡路線的每個節點（含導引點）皆有合法的真實三角形貼膚綁定', () => {
+  const expectedMeridians = ['LU', 'LI', 'ST', 'SP', 'HT', 'SI', 'BL', 'KI', 'PC', 'TE', 'GB', 'LR', 'GV', 'CV'];
+  const merMap = new Map(coords.meridians.map((m) => [m.id, m]));
+  for (const id of expectedMeridians) {
+    assert.ok(merMap.has(id), '缺少經絡: ' + id);
+    const m = merMap.get(id);
+    assert.ok(Array.isArray(m.paths) && m.paths.length > 0, id + ' 沒有 paths');
+    for (const path of m.paths) {
+      for (const code of path) {
+        const arr = skin.bindings[code];
+        assert.ok(Array.isArray(arr) && arr.length > 0, '缺少 skin binding: ' + code);
+        const isGuide = !ptByCode.has(code);
+        for (let si = 0; si < arr.length; si++) {
+          const [matIdx, i0, i1, i2, u, v, w] = arr[si];
+          const prim = meshByMat.get(matNames[matIdx]);
+          assert.ok(prim, '未知材質: ' + matIdx + ' (' + code + ')');
+          assert.ok(i0 >= 0 && i0 < prim.vertCount && i1 >= 0 && i1 < prim.vertCount && i2 >= 0 && i2 < prim.vertCount,
+            '頂點索引超界: ' + code);
+          assert.ok(u >= -1e-4 && v >= -1e-4 && w >= -1e-4, '重心座標為負: ' + code);
+          assert.ok(Math.abs(u + v + w - 1) < 0.002, '重心座標總和不等於 1: ' + code);
+          const isNewGuide = isGuide && !code.startsWith('PCW');
+          if (isNewGuide || (i0 !== i1 && i1 !== i2 && i0 !== i2)) {
+            const key = [i0, i1, i2].sort((a, b) => a - b).join(',');
+            assert.ok(prim.triSet.has(key), '綁定頂點不屬於同一個真實三角形: ' + code + ' side=' + si + ' (' + key + ')');
+          }
+        }
+        // Bilateral guide points must be symmetric left/right
+        if (isGuide && arr.length === 2) {
+          const pr = evalRestPos(code, 0);
+          const pl = evalRestPos(code, 1);
+          assert.ok(Math.abs(pr[0] + pl[0]) < 0.006, '導引點左右 X 不對稱: ' + code);
+          assert.ok(Math.abs(pr[1] - pl[1]) < 0.006, '導引點左右 Y 不對稱: ' + code);
+          assert.ok(Math.abs(pr[2] - pl[2]) < 0.006, '導引點左右 Z 不對稱: ' + code);
+        }
+      }
+    }
+  }
+});
+
+test('全部 14 條經絡路線相鄰兩點（含導引點）距離皆不超過 9.5 公分，避免兩點直接拉直線', () => {
+  const MAX_SEG_M = 0.095;
+  for (const m of coords.meridians) {
+    for (let pi = 0; pi < (m.paths || []).length; pi++) {
+      const path = m.paths[pi];
+      for (let i = 1; i < path.length; i++) {
+        const a = path[i - 1], b = path[i];
+        const pa = evalRestPos(a, 0);
+        const pb = evalRestPos(b, 0);
+        const d = Math.hypot(pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2]);
+        assert.ok(d <= MAX_SEG_M,
+          `${m.id} path[${pi}] ${a}->${b} 距離 ${(d * 100).toFixed(1)}cm 超過 ${MAX_SEG_M * 100}cm`);
+      }
+    }
+  }
+});
+
+test('meridian-3d.js 自動從經絡 paths 註冊導引點並升級快取至 meridian-v87', () => {
+  const js = readFileSync(join(publicRoot, 'js/meridian-3d.js'), 'utf8');
+  assert.match(js, /guideSeen/);
+  assert.ok(!js.includes("'PCW1', 'PCW2', 'HTW1'"), '不應再寫死 5 個導引點陣列');
+  const sw = readFileSync(join(publicRoot, 'meridian-sw.js'), 'utf8');
+  assert.match(sw, /meridian-v87-/);
+});

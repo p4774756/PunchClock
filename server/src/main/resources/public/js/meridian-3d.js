@@ -1481,24 +1481,34 @@ export function createMeridian3DViewer(opts) {
       }
     }
 
-    // 心包經 PC1→PC3 的貼膚導引點（不顯示、不可點），讓舉手時經絡線沿腋前與上臂內側走，不橫跨空中。
-    for (const code of ['PCW1', 'PCW2', 'HTW1', 'HTW2', 'HTW3']) {
-      for (let side = 0; side < 2; side++) {
-        const dot = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ visible: false }));
-        dot.visible = false;
-        markerGroup.add(dot);
-        markers.push({
-          code,
-          meridianId: code.startsWith('HT') ? 'HT' : 'PC',
-          side,
-          surface: new THREE.Vector3(),
-          pos: new THREE.Vector3(),
-          normal: new THREE.Vector3(0, 0, -1),
-          baseColor: 0xffffff,
-          mesh: dot,
-          hitMesh: dot,
-          guide: true,
-        });
+    // 各經絡路線使用的貼膚導引點（不顯示、不可點），讓經絡線依標準經絡圖貼膚彎曲並隨姿勢變形。
+    const guideMat = new THREE.MeshBasicMaterial({ visible: false });
+    const guideSeen = new Set();
+    for (const m of coordsData.meridians || []) {
+      for (const path of m.paths || []) {
+        for (const code of path) {
+          if (byCode.has(code) || guideSeen.has(code)) continue;
+          guideSeen.add(code);
+          const bindArr = skinBindData && skinBindData.bindings && skinBindData.bindings[code];
+          const sides = bindArr ? bindArr.length : ((m.id === 'CV' || m.id === 'GV') ? 1 : 2);
+          for (let side = 0; side < sides; side++) {
+            const dot = new THREE.Mesh(dotGeo, guideMat);
+            dot.visible = false;
+            markerGroup.add(dot);
+            markers.push({
+              code,
+              meridianId: m.id,
+              side,
+              surface: new THREE.Vector3(),
+              pos: new THREE.Vector3(),
+              normal: new THREE.Vector3(0, 0, -1),
+              baseColor: 0xffffff,
+              mesh: dot,
+              hitMesh: dot,
+              guide: true,
+            });
+          }
+        }
       }
     }
 
