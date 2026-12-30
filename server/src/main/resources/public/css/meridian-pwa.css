@@ -972,6 +972,8 @@ button { font: inherit; }
 .mer-bdj-steps li::marker { color: var(--m-yellow); }
 .mer-bdj-breath { line-height: 1.6; }
 .mer-bdj-points { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.25rem 0 0.1rem; }
+.mer-bdj-meridians { align-items: center; margin: 0 0 0.4rem; }
+.mer-bdj-meridians > .mer-bdj-label { margin-right: 0.05rem; }
 .mer-bdj-chip { display: inline-flex; align-items: center; min-height: 36px; padding: 0.15rem 0.6rem; border: 1px solid var(--m-yellow); background: #000; color: var(--m-yellow); font-weight: 700; text-decoration: none; }
 .mer-bdj-chip:active { background: #333300; }
 .mer-bdj-chip:focus-visible { outline: 2px dashed var(--m-cyan); outline-offset: -2px; }
@@ -1300,3 +1302,11 @@ button.mer-qg-yt { font-family: inherit; font-size: inherit; line-height: inheri
 .mer-3d-stage:has([data-mer-3d-search-box]:not([hidden])) .mer-3d-edge-rail {
   visibility: hidden;
 }
+
+/* 養生功法用語註解 */
+.mer-qg-term { display: inline; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; line-height: inherit; text-align: inherit; text-decoration: underline dotted var(--m-cyan); text-decoration-thickness: 1px; text-underline-offset: 0.2em; cursor: help; -webkit-tap-highlight-color: transparent; }
+.mer-qg-term:hover, .mer-qg-term[aria-expanded="true"] { color: var(--m-yellow); }
+.mer-qg-term:focus-visible { outline: 2px dashed var(--m-yellow); outline-offset: 2px; }
+.mer-qg-tip { position: fixed; z-index: 200; width: max-content; max-width: min(22rem, calc(100vw - 16px)); padding: 0.55rem 0.7rem; border: 1px solid var(--m-cyan); background: #000; color: #fff; font-size: 0.95rem; line-height: 1.55; text-align: left; white-space: normal; overflow-wrap: anywhere; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.8); }
+.mer-qg-tip[hidden] { display: none; }
+.mer-qg-tip strong { color: var(--m-yellow); }

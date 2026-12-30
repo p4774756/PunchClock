@@ -5,7 +5,7 @@
  * 帶版本號的 3D 模型與貼圖另存獨立的 MODEL_CACHE（跟著模型版本走），前端改版升 CACHE 時不會被清掉；
  * 只有換模型版本（例如 v14 → v15）才會刪除舊的模型快取。 */
 const VERSION = '{{SERVER_ASSET_QUERY}}';
-const CACHE = 'meridian-v83-' + VERSION;
+const CACHE = 'meridian-v84-' + VERSION;
 const MODEL_CACHE = 'meridian-model-v19';
 const JS_BASE = '{{SERVER_JS_BASE}}';
 const CUN_PHOTOS = ['thumb', 'middle', 'two', 'three', 'index2', 'four'];
@@ -13,7 +13,16 @@ const PRECACHE = [
   '/meridian',
   '/css/meridian-pwa.css?v=' + VERSION,
   JS_BASE + '/meridian-pwa.js',
+  JS_BASE + '/meridian-stale-module.js',
+  JS_BASE + '/meridian-qigong-glossary.js',
+  JS_BASE + '/meridian-3d.js',
+  JS_BASE + '/vendor/three.module.min.js',
+  JS_BASE + '/vendor/GLTFLoader.js',
+  JS_BASE + '/vendor/BufferGeometryUtils.js',
   '/meridian-data/acupoints.json',
+  '/meridian-data/acupoints-3d.json',
+  '/meridian-data/acupoints-3d-skin-v16.json',
+  '/meridian-apple-touch-icon.png',
   '/meridian.webmanifest',
   '/meridian-icon-192.png',
   '/meridian-icon-512.png'
@@ -76,6 +85,8 @@ self.addEventListener('fetch', (event) => {
   }
   if (url.pathname.startsWith('/meridian') || url.pathname.startsWith('/css/meridian-pwa')
       || url.pathname === JS_BASE + '/meridian-pwa.js'
+      || url.pathname === JS_BASE + '/meridian-stale-module.js'
+      || url.pathname === JS_BASE + '/meridian-qigong-glossary.js'
       || url.pathname === JS_BASE + '/meridian-3d.js'
       || url.pathname.startsWith(JS_BASE + '/vendor/')) {
     event.respondWith(cacheFirst(req));

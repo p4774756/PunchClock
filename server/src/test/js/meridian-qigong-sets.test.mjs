@@ -98,14 +98,14 @@ test('養生功法：八段錦、易筋經、六字訣、五禽戲由上往下�
   assert.match(view, /<h2 class="mer-qg-set-title">坐式八段錦<\/h2>/);
   assert.match(view, /<span class="mer-qg-yt-meta">坐式八段錦鍛鍊。｜華夏氣功傳承<\/span>/);
   const zs = view.slice(view.indexOf('id="qigong-zuoshi"'), view.indexOf('id="qigong-mawangdui"'));
-  for (const label of ['練習要點', '預備勢', '收勢', '對應經絡／功效', '動作要領', '呼吸吐納', '關聯經絡']) assert.ok(zs.includes(label), '坐式八段錦 ' + label);
+  for (const label of ['練習要點', '預備勢', '收勢', '對應經絡', '功效', '動作要領', '呼吸吐納', '關聯經絡']) assert.ok(zs.includes(label), '坐式八段錦 ' + label);
   const allowed = new Set(['GV', 'CV', 'BL', 'KI', 'GB', 'ST', 'SP', 'LU', 'HT', 'PC', 'LR', 'TE']);
   const zsMers = [...zs.matchAll(/data-qg-meridian="([A-Z]+)"/g)].map((m) => m[1]);
   assert.ok(zsMers.length >= 16);
   for (const m of zsMers) assert.ok(allowed.has(m), '坐式八段錦關聯經絡 ' + m);
   assert.equal((view.match(/data-bdj-jump="[1-8]"/g) || []).length, 8);
   assert.doesNotMatch(view, /僅供學習參考/, '內容區不重複免責文字');
-  assert.match(read('meridian-sw.js'), /meridian-v83-/);
+  assert.match(read('meridian-sw.js'), /meridian-v84-/);
 });
 
 test('養生功法：馬王堆導引術為第六套，含起勢、十二式、收勢與對應十二正經', () => {
@@ -125,7 +125,8 @@ test('養生功法：馬王堆導引術為第六套，含起勢、十二式、�
   expected.forEach(([name, code], i) => {
     const start = mwd.indexOf('data-mwd-form="' + (i + 1) + '"');
     const body = mwd.slice(start, mwd.indexOf('</article>', start));
-    for (const label of ['對應經絡／功效', '動作要領', '呼吸吐納', '關聯經絡']) assert.ok(body.includes(label), name + ' ' + label);
+    for (const label of ['<span class="mer-bdj-label">對應經絡</span>', '<span class="mer-bdj-label">功效</span>', '動作要領', '呼吸吐納']) assert.ok(body.includes(label), name + ' ' + label);
+    assert.ok(!body.includes('關聯經絡') && !body.includes('對應經絡／功效'), name + ' 不重複列出經絡');
     assert.deepEqual([...body.matchAll(/<a class="mer-bdj-chip mer-qg-mer" href="#\/3d\/m\/([A-Z]+)" data-qg-meridian="([A-Z]+)"/g)].map((m) => [m[1], m[2]]), [[code, code]], name);
     assert.ok(dataText.includes('"' + code + '"'), name + ' 經絡存在於資料中 ' + code);
   });
@@ -196,6 +197,55 @@ test('養生功法：3D 動作示範已移除，穴位 3D 模型與手動姿勢�
   // 舊的示範網址導回對應的養生功法子分頁
   assert.match(pwa, /#\\\/3d\\\/\(baduanjin\|yijinjing\|liuzijue\|wuqinxi\)/);
   assert.doesNotMatch(html, /打卡/);
-  assert.match(read('meridian-sw.js'), /meridian-v83-/);
+  assert.match(read('meridian-sw.js'), /meridian-v84-/);
   assert.match(read('meridian-sw.js'), /MODEL_CACHE = 'meridian-model-v19'/);
+});
+
+test('養生功法：重複的經絡文字併入可點選的對應經絡列，功效另外列出', () => {
+  const html = read('meridian.html');
+  const expected = {
+    bdj: ['1', '2', '3', '5', '6', '7'],
+    yjj: ['2', '6', '8', '9'],
+    lz: ['1', '2', '3', '4', '5', '6'],
+    wq: [],
+    zs: ['2', '3', '6'],
+    mwd: ['prep', ...Array.from({ length: 12 }, (_, i) => String(i + 1)), 'end'],
+    sdj: [],
+  };
+  const cards = [...html.matchAll(/<article class="mer-r-sec mer-bdj-card" data-(\w+)-form="([^"]+)">([\s\S]*?)<\/article>/g)];
+  const chipRe = /<a class="mer-bdj-chip mer-qg-mer" href="#\/3d\/m\/([A-Z]+)" data-qg-meridian="([A-Z]+)">([^<]+)<\/a>/g;
+  const get = (kind, form) => cards.find((c) => c[1] === kind && c[2] === form)[3];
+  for (const [kind, forms] of Object.entries(expected)) {
+    const merged = cards.filter((c) => c[1] === kind && c[3].includes('mer-bdj-meridians'));
+    assert.deepEqual(merged.map((c) => c[2]), forms, kind);
+    for (const [, , form, body] of merged) {
+      const name = kind + ':' + form;
+      const rows = [...body.matchAll(/<p class="mer-bdj-points mer-bdj-meridians">([\s\S]*?)<\/p>/g)];
+      assert.equal(rows.length, 1, name);
+      assert.match(rows[0][1], /<span class="mer-bdj-label">對應經絡<\/span>/, name);
+      const chips = [...rows[0][1].matchAll(chipRe)];
+      assert.ok(chips.length > 0, name);
+      assert.equal(chips.length, (body.match(/data-qg-meridian=/g) || []).length, name);
+      for (const c of chips) {
+        assert.equal(c[1], c[2], name);
+        assert.equal(body.split(c[3].split(' ')[1]).length - 1 >= 1, true, name);
+      }
+      const effect = /<p class="mer-bdj-focus"><span class="mer-bdj-label">功效<\/span>([^<]+)<\/p>/.exec(body);
+      assert.ok(effect, name + ' 功效');
+      for (const c of chips) assert.ok(!effect[1].includes(c[3].split(' ')[1]), name + ' 功效不重複經絡');
+      assert.ok(!body.includes('關聯經絡'), name);
+      assert.ok(body.indexOf(rows[0][0]) < body.indexOf(effect[0]) && body.indexOf(effect[0]) < body.indexOf('動作要領'), name);
+    }
+    for (const c of cards.filter((c) => c[1] === kind && !forms.includes(c[2]))) {
+      if (c[3].includes('data-qg-meridian=')) assert.ok(c[3].includes('>關聯經絡</p>'), kind + ':' + c[2]);
+    }
+  }
+  assert.match(get('mwd', '1'), /對應經絡<\/span>\s*<a[^>]+data-qg-meridian="LU">LU 手太陰肺經<\/a>\s*<\/p>\s*<p class="mer-bdj-focus"><span class="mer-bdj-label">功效<\/span>疏肝、宣肺<\/p>/);
+  const ids = (body) => [...body.matchAll(/data-qg-meridian="([A-Z]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(ids(get('mwd', 'prep')), ['CV', 'GV']);
+  assert.deepEqual(ids(get('mwd', 'end')), ['CV', 'KI']);
+  assert.match(get('mwd', 'prep'), />功效<\/span>調整身心 · 進入練功狀態</);
+  assert.match(get('mwd', 'end'), />功效<\/span>三環抱氣 · 引氣歸元，靜養心神</);
+  assert.match(get('lz', '1'), />臟腑五行<\/span>木｜肝</);
+  assert.match(read('css/meridian-pwa.css'), /\.mer-bdj-meridians \{ align-items: center;/);
 });

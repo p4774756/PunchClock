@@ -5,6 +5,7 @@
  * 詳細：網址 #/代碼，含定位、主治、人體圖標點、同經穴位、上一個／下一個。
  */
 
+import { mountQigongGlossary } from './meridian-qigong-glossary.js';
 import { decideStaleModuleRecovery, isStaleModuleError } from './meridian-stale-module.js';
 
 export const DATA_URL = '/meridian-data/acupoints.json';
@@ -890,6 +891,7 @@ export function legacyTabMode(hash, search) {
 /* ───────────── 以下是畫面（瀏覽器才跑） ───────────── */
 
 function mount(doc, win) {
+  mountQigongGlossary(doc, win);
   const $ = (sel) => doc.querySelector(sel);
   const shell = $('[data-mer-shell]');
   const listView = $('[data-mer-list-view]');
