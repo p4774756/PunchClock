@@ -3,6 +3,10 @@
  * 依賴先載入的 dash-tab.js（window.PunchclockDashTab）與 device-* 模組，畫面元素需先在文件裡。
  */
 import { formatDeviceLogHtml } from './device-log-format.js';
+import {
+  HIDDEN_TASKS_KEY, isActiveTask, isFinishedTask, taskResult, taskBadgeLabel,
+  taskHideKey, taskGroup, readHiddenTasks, writeHiddenTasks
+} from './dashboard-tasks.js';
 import { visibleDevices, otherAccountDeviceCount, ownerBadgeText } from './device-visibility.js';
 import { wireConsoleKeys } from './console-keys.js';
 import { buildDeviceRemoveHtml } from './device-remove.js';
@@ -119,11 +123,49 @@ import { countPendingTasks } from './device-head-badge.js';
       }
     }
 
-    function buildTaskStatusBadgeHtml(status, clientId, taskId) {
+    function buildTaskStatusBadgeHtml(status, clientId, taskId, task) {
       if (status === 'SCHEDULED' && isTaskCancelPending(clientId, taskId)) {
         return '<span class="chip chip-pending" title="已送出取消指令，等候桌面端心跳確認">取消中…</span>';
       }
+      const label = taskBadgeLabel(task || { status: status });
+      if (label) {
+        const cls = status === 'CANCELLED' ? 'chip-task-missed' : 'chip-task-standby';
+        return '<span class="chip ' + cls + '">' + escapeHtml(label) + '</span>';
+      }
       return getStatusBadgeHtml(status);
+    }
+
+    let hiddenTasksMemory = new Set();
+    let hiddenTasksStorageFailed = false;
+    const expandedTaskSections = new Set();
+
+    function hiddenTasks() {
+      if (hiddenTasksStorageFailed) return new Set(hiddenTasksMemory);
+      let storage;
+      try { storage = window.localStorage; } catch (e) { return new Set(hiddenTasksMemory); }
+      hiddenTasksMemory = readHiddenTasks(storage, hiddenTasksMemory);
+      return new Set(hiddenTasksMemory);
+    }
+
+    function setTaskHidden(key, hide) {
+      const keys = hiddenTasks();
+      keys.delete(key);
+      if (hide) keys.add(key);
+      hiddenTasksMemory = keys;
+      try {
+        window.localStorage.setItem(HIDDEN_TASKS_KEY, writeHiddenTasks(keys));
+        hiddenTasksStorageFailed = false;
+      } catch (e) {
+        hiddenTasksStorageFailed = true;
+      }
+    }
+
+    function refreshDeviceTaskList(clientId) {
+      const root = deviceEl(clientId);
+      const c = clientData.find((x) => String(x.clientId) === String(clientId));
+      if (!root || !c) return;
+      const host = root.querySelector('[data-role="task-list"]');
+      if (host) patchTaskListHost(c, c.status !== 'OFFLINE', host);
     }
 
     function buildCancelButtonHtml(clientId, taskId, isConnected, taskStatus) {
@@ -278,14 +320,17 @@ import { countPendingTasks } from './device-head-badge.js';
       if (pendingCancelAllClients.has(clientId)) {
         return '<button class="btn btn-danger btn-pending" data-role="cancel-all" disabled title="已送出取消全部指令，等候桌面端心跳確認">取消中…</button>';
       }
-      if ((tasks || []).length < 2) {
+      if ((tasks || []).length === 0 || !hasCancellableTasks(tasks)) {
         return '';
       }
       const canCancel = isConnected && hasCancellableTasks(tasks);
       const disabled = canCancel ? '' : 'disabled';
-      const title = canCancel ? '' : ' title="現在沒有在做的可以取消"';
+      const title = canCancel
+        ? '只取消等待中與執行中的任務；不會移除已結束或未啟用的卡片，要移除卡片請按「隱藏」'
+        : '裝置離線，無法取消任務';
       return '<button type="button" class="btn btn-danger" data-role="cancel-all" data-action="cancel-all" data-client-id="'
-        + escapeHtml(clientId) + '"' + title + ' ' + disabled + '>全部取消</button>';
+        + escapeHtml(clientId) + '" title="' + title + '" ' + disabled + '>取消等待中與執行中的任務</button>'
+        + '<span class="task-cancel-hint">不會移除已結束的任務卡片</span>';
     }
 
     function refreshTaskCancelUi(clientId, taskId) {
@@ -381,7 +426,9 @@ import { countPendingTasks } from './device-head-badge.js';
           targetUrl: t.targetUrl,
           buttonId: t.buttonId,
           useRandomOffset: t.useRandomOffset,
-          message: t.message
+          message: t.message,
+          lastResultStatus: t.lastResultStatus,
+          lastResultMessage: t.lastResultMessage
         })),
         eventLog: (c.eventLog || []).map((e) => (e.time || '') + '|' + (e.text || ''))
       })));
@@ -848,81 +895,161 @@ import { countPendingTasks } from './device-head-badge.js';
       return t.actualTime + (t.useRandomOffset ? ' ±' : '');
     }
 
-    function buildTaskCardHtml(c, t, isConnected) {
-      const statusBadge = buildTaskStatusBadgeHtml(t.status, c.clientId, t.id);
-      const cancelBtn = buildCancelButtonHtml(c.clientId, t.id, isConnected, t.status);
+    function taskResultText(t) {
+      const result = taskResult(t);
+      if (!result.message) {
+        if (t.status === 'PENDING' && t.message) return cleanMessage(t.message);
+        return '';
+      }
+      let msg = result.message;
+      if (msg === '單次已過期，未執行') msg = '已錯過，未執行';
+      // 執行時間已另列一欄；結果只保留可讀的說明與耗時
+      msg = msg.replace(/\s*\(觸發:\s*\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:,\s*完成:\s*\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2})?(?:,\s*耗時:\s*([^)]*))?\)/,
+        (all, duration) => duration ? '（耗時 ' + duration + '）' : '');
+      return cleanMessage(msg);
+    }
+
+    function buildTaskFieldsHtml(t) {
       const actualTimeStr = formatActualTriggerTime(t);
+      const countdown = countdownLabel(t.status, t.actualTime || t.targetTime);
+      const countdownAttr = escapeHtml(t.actualTime || t.targetTime || '');
+      const result = taskResult(t);
+      let html =
+          '<div class="task-field"><dt>設定時間</dt><dd class="time-set">' + escapeHtml(t.targetTime || '-') + '</dd></div>' +
+          '<div class="task-field"><dt>預計觸發</dt><dd class="time-actual">' + escapeHtml(actualTimeStr) + '</dd></div>';
+      if (isFinishedTask(t)) {
+        const run = result.runTime
+          ? result.runTime + (result.finishTime ? '（完成 ' + result.finishTime.slice(11) + '）' : '')
+          : '—';
+        html += '<div class="task-field"><dt>執行時間</dt><dd class="time-run">' + escapeHtml(run) + '</dd></div>';
+      }
+      const resultText = taskResultText(t);
+      if (resultText) {
+        html += '<div class="task-field task-field-result"><dt>' + (isFinishedTask(t) ? '執行結果' : '說明') + '</dt><dd class="time-result">' + escapeHtml(resultText) + '</dd></div>';
+      }
+      html +=
+          '<div class="task-field"><dt>倒數</dt><dd class="task-countdown" data-status="' + escapeHtml(t.status || '') + '" data-actual-time="' + countdownAttr + '">' + escapeHtml(countdown) + '</dd></div>' +
+          '<div class="task-field"><dt>網址</dt><dd class="task-url" title="' + escapeHtml(t.targetUrl || '') + '">' + escapeHtml(t.targetUrl || '-') + '</dd></div>' +
+          '<div class="task-field"><dt>ID</dt><dd class="task-sel">' + escapeHtml(t.buttonId || '-') + '</dd></div>';
+      return html;
+    }
+
+    function buildTaskHideButtonHtml(c, t) {
+      if (isActiveTask(t)) return '';
+      const hidden = hiddenTasks().has(taskHideKey(c.clientId, t));
+      const action = hidden ? 'show-task' : 'hide-task';
+      const label = hidden ? '恢復顯示' : '隱藏';
+      return '<div class="task-card-footer"><button type="button" class="btn btn-ghost task-hide-btn" data-action="' + action
+        + '" data-client-id="' + escapeHtml(c.clientId) + '" data-task-id="' + escapeHtml(t.id || '')
+        + '" title="' + (hidden ? '在這個瀏覽器重新顯示這張卡片' : '只在這個瀏覽器隱藏這張卡片，不會刪除或變更桌面端的任務')
+        + '">' + label + '</button></div>';
+    }
+
+    function buildTaskCardHtml(c, t, isConnected) {
+      const statusBadge = buildTaskStatusBadgeHtml(t.status, c.clientId, t.id, t);
+      const cancelBtn = buildCancelButtonHtml(c.clientId, t.id, isConnected, t.status);
       const countdown = countdownLabel(t.status, t.actualTime || t.targetTime);
       const countdownAttr = escapeHtml(t.actualTime || t.targetTime || '');
 
       return '<article class="task-card" data-task-id="' + escapeHtml(t.id || '') + '">' +
-        '<div class="task-card-top">' +
-          '<strong class="task-card-name">' + escapeHtml(t.name || '未命名任務') + '</strong>' +
-          '<div class="task-card-actions">' +
-            '<span class="task-countdown" data-status="' + escapeHtml(t.status || '') + '" data-actual-time="' + countdownAttr + '">' + escapeHtml(countdown) + '</span>' +
-            statusBadge + cancelBtn +
+          '<div class="task-card-top">' +
+            '<strong class="task-card-name">' + escapeHtml(t.name || '未命名任務') + '</strong>' +
+            '<div class="task-card-actions">' +
+              '<span class="task-countdown" data-status="' + escapeHtml(t.status || '') + '" data-actual-time="' + countdownAttr + '">' + escapeHtml(countdown) + '</span>' +
+              statusBadge + cancelBtn +
+            '</div>' +
           '</div>' +
-        '</div>' +
-        '<dl class="task-card-fields">' +
-          '<div class="task-field"><dt>設定時間</dt><dd class="time-set">' + escapeHtml(t.targetTime || '-') + '</dd></div>' +
-          '<div class="task-field"><dt>實際觸發</dt><dd class="time-actual">' + escapeHtml(actualTimeStr) + '</dd></div>' +
-          '<div class="task-field"><dt>倒數</dt><dd class="task-countdown" data-status="' + escapeHtml(t.status || '') + '" data-actual-time="' + countdownAttr + '">' + escapeHtml(countdown) + '</dd></div>' +
-          '<div class="task-field"><dt>網址</dt><dd class="task-url" title="' + escapeHtml(t.targetUrl || '') + '">' + escapeHtml(t.targetUrl || '-') + '</dd></div>' +
-          '<div class="task-field"><dt>ID</dt><dd class="task-sel">' + escapeHtml(t.buttonId || '-') + '</dd></div>' +
-        '</dl>' +
-      '</article>';
+          '<dl class="task-card-fields">' + buildTaskFieldsHtml(t) + '</dl>' +
+          buildTaskHideButtonHtml(c, t) +
+        '</article>';
+    }
+
+    function sortedTasks(c) {
+      const tasks = Array.isArray(c.tasks) ? c.tasks.filter(Boolean) : [];
+      tasks.sort((a, b) => (a.actualTime || a.targetTime || '').localeCompare(b.actualTime || b.targetTime || ''));
+      return tasks;
+    }
+
+    function groupedTasks(c) {
+      const groups = { current: [], older: [], hidden: [] };
+      const hidden = hiddenTasks();
+      const now = Date.now();
+      for (const t of sortedTasks(c)) groups[taskGroup(c.clientId, t, hidden, now)].push(t);
+      return groups;
+    }
+
+    function taskLayoutKey(c) {
+      const g = groupedTasks(c);
+      return JSON.stringify(['current', 'older', 'hidden'].map((k) =>
+        g[k].map((t) => [String(t.id || ''), t.status === 'PENDING' ? taskBadgeLabel(t) : ''])));
+    }
+
+    function taskSectionKey(c, group) {
+      return JSON.stringify([String(c.clientId), group]);
+    }
+
+    function buildTaskSectionHtml(c, isConnected, group, tasks) {
+      if (!tasks.length) return '';
+      const key = taskSectionKey(c, group);
+      const label = group === 'older' ? '較早的任務' : '已隱藏的任務';
+      return '<details class="task-group" data-task-group="' + group + '" data-client-id="' + escapeHtml(c.clientId) + '"'
+        + (expandedTaskSections.has(key) ? ' open' : '') + '>'
+        + '<summary>' + label + '（' + tasks.length + '）</summary>'
+        + '<div class="task-group-body">' + tasks.map((t) => buildTaskCardHtml(c, t, isConnected)).join('') + '</div>'
+        + '</details>';
     }
 
     function buildTaskListInnerHtml(c, isConnected) {
-      const tasks = Array.isArray(c.tasks) ? c.tasks.slice() : [];
+      const tasks = sortedTasks(c);
       if (tasks.length === 0) {
         return '<p class="empty-tasks">目前沒有排程任務</p>';
       }
-      tasks.sort((a, b) => (a.actualTime || a.targetTime || '').localeCompare(b.actualTime || b.targetTime || ''));
-      let cardsHtml = '';
-      for (let j = 0; j < tasks.length; j++) {
-        cardsHtml += buildTaskCardHtml(c, tasks[j], isConnected);
+      const g = groupedTasks(c);
+      let html = g.current.map((t) => buildTaskCardHtml(c, t, isConnected)).join('');
+      if (!g.current.length) {
+        html += '<p class="empty-tasks">目前沒有進行中或近期的任務</p>';
       }
-      return cardsHtml;
+      html += buildTaskSectionHtml(c, isConnected, 'older', g.older);
+      html += buildTaskSectionHtml(c, isConnected, 'hidden', g.hidden);
+      return html;
     }
 
     function patchTaskCard(card, c, t, isConnected) {
       if (isTerminalTaskStatus(t.status) || isRemoteCancelMessage(t.message)) {
         clearTaskCancelPending(c.clientId, t.id);
       }
-
-      const actualTimeStr = formatActualTriggerTime(t);
       const countdown = countdownLabel(t.status, t.actualTime || t.targetTime);
       const countdownAttr = t.actualTime || t.targetTime || '';
 
       const nameEl = card.querySelector('.task-card-name');
       if (nameEl) nameEl.textContent = t.name || '未命名任務';
-
       const actions = card.querySelector('.task-card-actions');
       if (actions) {
-        actions.innerHTML =
-          '<span class="task-countdown" data-status="' + escapeHtml(t.status || '') + '" data-actual-time="' + escapeHtml(countdownAttr) + '">' + escapeHtml(countdown) + '</span>' +
-          buildTaskStatusBadgeHtml(t.status, c.clientId, t.id) +
-          buildCancelButtonHtml(c.clientId, t.id, isConnected, t.status);
+        const html =
+            '<span class="task-countdown" data-status="' + escapeHtml(t.status || '') + '" data-actual-time="' + escapeHtml(countdownAttr) + '">' + escapeHtml(countdown) + '</span>' +
+            buildTaskStatusBadgeHtml(t.status, c.clientId, t.id, t) + buildCancelButtonHtml(c.clientId, t.id, isConnected, t.status);
+        if (actions.__taskHtml !== html) {
+          actions.innerHTML = html;
+          actions.__taskHtml = html;
+        }
       }
-
-      const timeSet = card.querySelector('.time-set');
-      if (timeSet) timeSet.textContent = t.targetTime || '-';
-      const timeActual = card.querySelector('.time-actual');
-      if (timeActual) timeActual.textContent = actualTimeStr;
-      const urlEl = card.querySelector('.task-url');
-      if (urlEl) {
-        urlEl.textContent = t.targetUrl || '-';
-        urlEl.title = t.targetUrl || '';
+      const fields = card.querySelector('.task-card-fields');
+      if (fields) {
+        const html = buildTaskFieldsHtml(t);
+        if (fields.__taskHtml !== html) {
+          fields.innerHTML = html;
+          fields.__taskHtml = html;
+        }
       }
-      const selEl = card.querySelector('.task-sel');
-      if (selEl) selEl.textContent = t.buttonId || '-';
-
-      const countdownField = card.querySelector('.task-card-fields .task-countdown');
-      if (countdownField) {
-        countdownField.setAttribute('data-status', t.status || '');
-        countdownField.setAttribute('data-actual-time', countdownAttr);
-        countdownField.textContent = countdown;
+      const footerHtml = buildTaskHideButtonHtml(c, t);
+      const footer = card.querySelector('.task-card-footer');
+      if (footer) {
+        if (!footerHtml) footer.remove();
+        else if (footer.outerHTML !== footerHtml && footer.__taskHtml !== footerHtml) {
+          footer.outerHTML = footerHtml;
+        }
+      } else if (footerHtml) {
+        card.insertAdjacentHTML('beforeend', footerHtml);
       }
     }
 
@@ -933,17 +1060,29 @@ import { countPendingTasks } from './device-head-badge.js';
         host.innerHTML = '<p class="empty-tasks">目前沒有排程任務</p>';
         return;
       }
-      tasks.sort((a, b) => (a.actualTime || a.targetTime || '').localeCompare(b.actualTime || b.targetTime || ''));
-      const ids = tasks.map((t) => t.id).join('|');
-      if (host.getAttribute('data-task-ids') === ids && host.querySelector('.task-card')) {
-        for (let j = 0; j < tasks.length; j++) {
-          const card = findByAttr(host, '.task-card[data-task-id]', 'data-task-id', tasks[j].id);
-          if (card) patchTaskCard(card, c, tasks[j], isConnected);
+      const key = taskLayoutKey(c);
+      if (host.getAttribute('data-task-ids') === key && host.querySelector('.task-card')) {
+        for (const t of tasks) {
+          const card = findByAttr(host, '.task-card[data-task-id]', 'data-task-id', t.id);
+          if (card) patchTaskCard(card, c, t, isConnected);
         }
         return;
       }
-      host.setAttribute('data-task-ids', ids);
+      host.setAttribute('data-task-ids', key);
       host.innerHTML = buildTaskListInnerHtml(c, isConnected);
+    }
+
+    /** 時間經過也可能讓任務變成較早的任務或「未啟用（時間已過）」；資料沒變時也要更新。 */
+    function refreshAgedTaskLists() {
+      for (const c of clientData || []) {
+        const root = deviceEl(c.clientId);
+        if (!root) continue;
+        const host = root.querySelector('[data-role="task-list"]');
+        if (!host || !Array.isArray(c.tasks) || c.tasks.length === 0) continue;
+        if (host.getAttribute('data-task-ids') !== taskLayoutKey(c)) {
+          patchTaskListHost(c, c.status !== 'OFFLINE', host);
+        }
+      }
     }
 
     function renderClients() {
@@ -1018,7 +1157,7 @@ import { countPendingTasks } from './device-head-badge.js';
             '</div>' +
             '<div>' +
               '<div class="section-label">任務</div>' +
-              '<div class="task-list" data-role="task-list" data-task-ids="' + escapeHtml(tasks.map((t) => t.id).join('|')) + '">' + tasksInnerHtml + '</div>' +
+              '<div class="task-list" data-role="task-list" data-task-ids="' + escapeHtml(taskLayoutKey(c)) + '">' + tasksInnerHtml + '</div>' +
               '<div class="action-row">' +
                 cancelAllBtnHtml +
               '</div>' +
@@ -1085,6 +1224,33 @@ import { countPendingTasks } from './device-head-badge.js';
         } else if (action === 'clear-log') {
           ev.stopPropagation();
           clearClientLog(clientId);
+        } else if (action === 'hide-task' || action === 'show-task') {
+          ev.stopPropagation();
+          const taskId = btn.getAttribute('data-task-id');
+          const c = clientData.find((x) => String(x.clientId) === String(clientId));
+          const t = c && Array.isArray(c.tasks) ? c.tasks.find((x) => x && String(x.id) === String(taskId)) : null;
+          if (!t || isActiveTask(t)) return;
+          setTaskHidden(taskHideKey(c.clientId, t), action === 'hide-task');
+          refreshDeviceTaskList(c.clientId);
+        }
+      });
+    }
+
+    function bindTaskSectionEvents() {
+      const container = document.getElementById('clientContainer');
+      if (!container || container.getAttribute('data-task-sections-bound') === 'yes') return;
+      container.setAttribute('data-task-sections-bound', 'yes');
+      container.addEventListener('toggle', (ev) => {
+        const section = ev.target;
+        if (!section || !section.matches || !section.matches('details[data-task-group]') || !section.isConnected) return;
+        const key = JSON.stringify([String(section.getAttribute('data-client-id')), section.getAttribute('data-task-group')]);
+        if (section.open) expandedTaskSections.add(key);
+        else expandedTaskSections.delete(key);
+      }, true);
+      window.addEventListener('storage', (ev) => {
+        if (ev.key === HIDDEN_TASKS_KEY || ev.key === null) {
+          hiddenTasksStorageFailed = false;
+          for (const c of clientData || []) refreshDeviceTaskList(c.clientId);
         }
       });
     }
@@ -1177,7 +1343,7 @@ import { countPendingTasks } from './device-head-badge.js';
       const c = clientData.find((x) => x.clientId === clientId);
       const tasks = c && Array.isArray(c.tasks) ? c.tasks : [];
       if (!hasCancellableTasks(tasks)) return;
-      if (!confirm('確定要取消【' + clientId + '】的全部任務嗎？')) return;
+      if (!confirm('確定要取消【' + clientId + '】等待中與執行中的任務嗎？\n已結束的任務卡片不會被移除；不想看到的卡片可以按「隱藏」。')) return;
 
       markCancelAllPending(clientId);
       refreshCancelAllUi(clientId);
@@ -1463,6 +1629,7 @@ import { countPendingTasks } from './device-head-badge.js';
       setInterval(() => {
         updateHeartbeatMetrics();
         updateCountdowns();
+        refreshAgedTaskLists();
       }, 1000);
       setInterval(async () => {
         if (!ws || ws.readyState !== WebSocket.OPEN) {
@@ -1523,6 +1690,7 @@ import { countPendingTasks } from './device-head-badge.js';
     bindClientContainerFold();
     bindDeviceRemoveButtons();
     bindClientActionButtons();
+    bindTaskSectionEvents();
     // #1964 BBS 鍵盤操控：↑↓ 選裝置、Enter/→ 展開收合、1–4 切分頁
     wireConsoleKeys({
       isAuthenticated: isConsoleAuthenticated,

@@ -452,6 +452,9 @@ public final class ClientStore {
                 prevById.put(String.valueOf(t.get("id")), t);
             }
         }
+        // 伺服器重啟後（或裝置第一次連上）還沒有任何任務基準：整個第一次回報只當基準，
+        // 不為每張舊卡片重寫一筆「上報狀態」。之後才新增的任務仍照常記錄。
+        boolean initialBaseline = prevById.isEmpty();
         for (Map<String, Object> t : nextTasks) {
             if (t == null || t.get("id") == null) {
                 continue;
@@ -459,6 +462,9 @@ public final class ClientStore {
             String name = displayTaskName(t.get("name") != null ? t.get("name") : t.get("id"));
             Map<String, Object> prev = prevById.get(String.valueOf(t.get("id")));
             if (prev == null) {
+                if (initialBaseline) {
+                    continue;
+                }
                 String when = firstNonEmpty(t.get("actualTime"), t.get("targetTime"));
                 appendClientEvent(existing, formatTaskReported(name, taskStatusLabel(t.get("status")), when));
                 // 第一次看到這筆任務（伺服器重啟後第一個心跳、新裝置第一次連上）時，

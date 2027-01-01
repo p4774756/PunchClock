@@ -1122,3 +1122,40 @@ body.is-member .console-auth [data-member-only] {
 .console-root .transfer-progress-fill { background: var(--bbs-green, #4ade80); }
 .console-root .transfer-progress-text { color: var(--bbs-dim, #94a3b8); }
 .console-root .transfer-caption { color: var(--bbs-dim, #94a3b8); }
+
+/* 任務卡：較早的任務、隱藏與滑過狀態；保留狀態標籤對比 */
+.console-root .task-group {
+  border-color: var(--bbs-border);
+  border-radius: 0;
+  background: #000;
+}
+.console-root .task-group > summary {
+  color: var(--bbs-cyan);
+}
+.console-root .task-group > summary:hover,
+.console-root .task-group > summary:focus-visible {
+  background: var(--bbs-teal);
+  color: #000;
+}
+.console-root .task-card:hover,
+.console-root .task-card:focus-within,
+.console-root .task-card:nth-child(even):hover,
+.console-root .task-card:nth-child(even):focus-within {
+  border-color: var(--bbs-cyan);
+  background: #101820;
+}
+.console-root .task-card .chip {
+  color: var(--bbs-fg);
+}
+.console-root .task-card .chip-online { color: var(--bbs-green); }
+.console-root .task-card .chip-offline,
+.console-root .task-card .chip-pending { color: var(--bbs-red); }
+.console-root .task-card .chip-admin { color: var(--bbs-cyan); }
+.console-root .task-card .chip-task-standby { color: var(--bbs-fg); }
+.console-root .task-card .chip-task-missed { color: var(--bbs-yellow); }
+.console-root .task-card .time-run { color: var(--bbs-green); }
+.console-root .task-cancel-hint,
+.console-root .empty-tasks { color: var(--bbs-fg); }
+@media (max-width: 480px) {
+  .console-root .task-group-body { padding: 0.4rem; }
+}

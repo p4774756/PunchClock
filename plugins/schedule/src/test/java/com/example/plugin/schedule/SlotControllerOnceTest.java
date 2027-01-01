@@ -298,7 +298,7 @@ public class SlotControllerOnceTest {
         flush();
         assertEquals("不能誤觸發", 0, engineRuns.get());
         assertEquals(TaskStatus.CANCELLED, task().getStatus());
-        assertEquals("單次已過期，未執行", task().getResultMessage());
+        assertEquals("已錯過，未執行", task().getResultMessage());
         assertFalse(config.workIn.enabled);
         assertFalse(onceEnabled().isSelected());
         assertEquals(0, history.getRecent().size());
@@ -325,10 +325,10 @@ public class SlotControllerOnceTest {
         flush();
         assertEquals(0, engineRuns.get());
         assertEquals(TaskStatus.CANCELLED, task().getStatus());
-        assertEquals("單次已過期，未執行", task().getResultMessage());
+        assertEquals("已錯過，未執行", task().getResultMessage());
         assertFalse(config.workIn.enabled);
         assertFalse(onceEnabled().isSelected());
-        assertTrue(controller.oncePanelForTests().resultLabel.getText(), controller.oncePanelForTests().resultLabel.getText().contains("已過期"));
+        assertTrue(controller.oncePanelForTests().resultLabel.getText(), controller.oncePanelForTests().resultLabel.getText().contains("已錯過，未執行"));
         assertTrue(logs.toString(), logs.stream().anyMatch(l -> l.contains("單次排程已過期")));
     }
 
@@ -344,7 +344,7 @@ public class SlotControllerOnceTest {
         assertFalse(config.workIn.enabled);
         assertFalse(onceEnabled().isSelected());
         assertEquals(TaskStatus.CANCELLED, task().getStatus());
-        assertEquals("單次已過期，未執行", task().getResultMessage());
+        assertEquals("已錯過，未執行", task().getResultMessage());
         assertFalse("存檔也是停用", onceEnabledOnDisk());
         assertTrue(logs.toString(), logs.stream().anyMatch(l -> l.contains("單次排程已過期")));
     }

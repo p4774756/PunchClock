@@ -1062,3 +1062,61 @@
     @media (max-width: 720px) {
       .chat-layout { grid-template-columns: 1fr; }
     }
+
+    /* 任務卡：新舊任務分區、執行結果與隱藏 */
+    .task-group {
+      min-width: 0;
+      border: 1px dashed var(--line-soft);
+      border-radius: var(--radius);
+    }
+    .task-group > summary {
+      cursor: pointer;
+      padding: 0.6rem 0.8rem;
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--text-dark);
+      user-select: none;
+    }
+    .task-group > summary:hover,
+    .task-group > summary:focus-visible {
+      background: #163a70;
+      color: #fff;
+      outline: none;
+    }
+    .task-group-body {
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+      padding: 0.6rem;
+      min-width: 0;
+    }
+    .task-card .time-result,
+    .task-card .time-run {
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .task-card-footer {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 0.55rem;
+    }
+    .task-hide-btn {
+      padding: 0.2rem 0.65rem;
+      font-size: 0.8rem;
+      min-height: 0;
+    }
+    .task-card:hover,
+    .task-card:focus-within {
+      border-color: #163a70;
+      background: #eef3f8;
+    }
+    .task-card .chip-task-standby { color: #3d4f5c; }
+    .task-card .chip-task-missed { color: #8a4b00; }
+    .task-cancel-hint {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+    .action-row .btn {
+      max-width: 100%;
+      white-space: normal;
+    }
