@@ -596,6 +596,7 @@ export function createMeridian3DViewer(opts) {
   let byCode = new Map();
   let merColorMap = new Map();
   let merPathMap = new Map();
+  let merCodeSetMap = new Map();
   let markers = []; // { code, meridianId, side, pos, normal, mesh, hitMesh }
   let markerGroup = null;
   let lineGroup = null;
@@ -1429,10 +1430,16 @@ export function createMeridian3DViewer(opts) {
     byCode = new Map();
     merColorMap = new Map();
     merPathMap = new Map();
+    merCodeSetMap = new Map();
 
     for (const m of coordsData.meridians || []) {
       merColorMap.set(m.id, m.color || DEFAULT_MERIDIAN_COLOR);
       merPathMap.set(m.id, m.paths || []);
+      const codeSet = new Set(Array.isArray(m.codes) ? m.codes : []);
+      for (const path of m.paths || []) {
+        for (const c of path) codeSet.add(c);
+      }
+      merCodeSetMap.set(m.id, codeSet);
     }
     merColorMap.set('EX', DEFAULT_MERIDIAN_COLOR);
 
@@ -1969,11 +1976,14 @@ export function createMeridian3DViewer(opts) {
     let selMarker = null;
     const hasRegion = !!(activeRegionCodes && activeRegionCodes.size > 0);
     const filterActive = hasRegion || (activeMeridian && activeMeridian !== 'all');
+    const activeMerCodes = (!hasRegion && activeMeridian && activeMeridian !== 'all')
+      ? (merCodeSetMap.get(activeMeridian) || null)
+      : null;
     for (const mk of markers) {
       const isSelected = mk.code === activeCode;
       const inFilter = hasRegion
         ? activeRegionCodes.has(mk.code)
-        : (!filterActive || mk.meridianId === activeMeridian);
+        : (!filterActive || mk.meridianId === activeMeridian || (activeMerCodes && activeMerCodes.has(mk.code)));
       if (mk.guide) {
         mk.mesh.visible = false;
         continue;
@@ -2078,9 +2088,12 @@ export function createMeridian3DViewer(opts) {
     if (!hits.length) return null;
     // Prefer points in current meridian filter when overlapping
     const hasRegion = !!(activeRegionCodes && activeRegionCodes.size > 0);
+    const activeMerCodes = (!hasRegion && activeMeridian && activeMeridian !== 'all')
+      ? (merCodeSetMap.get(activeMeridian) || null)
+      : null;
     const inFilter = hits.find((h) => hasRegion
       ? activeRegionCodes.has(h.object.userData.code)
-      : (activeMeridian === 'all' || h.object.userData.meridianId === activeMeridian));
+      : (activeMeridian === 'all' || h.object.userData.meridianId === activeMeridian || (activeMerCodes && activeMerCodes.has(h.object.userData.code))));
     const best = inFilter || hits[0];
     return best.object.userData;
   }
