@@ -549,12 +549,12 @@ export function isRulesHash(hash) {
   return parseHash(hash) === 'rules';
 }
 
-/** 養生功法分頁：易筋經、馬王堆導引術由上往下接在同一頁長捲動；網址 #/qigong 開頁首，#/qigong/<功法>、#/yijinjing、#/mawangdui 開養生功法並捲到該套功法。 */
-export const QIGONG_TABS = ['yijinjing', 'mawangdui'];
-export const QIGONG_LABEL = { yijinjing: '易筋經', mawangdui: '馬王堆導引術' };
-const QIGONG_HASH = /^(?:qigong(?:\/(yijinjing|mawangdui))?|(yijinjing|mawangdui))\/?$/i;
+/** 養生功法分頁：只保留易筋經；網址 #/qigong 開頁首，#/qigong/yijinjing、#/yijinjing 開養生功法並捲到易筋經。 */
+export const QIGONG_TABS = ['yijinjing'];
+export const QIGONG_LABEL = { yijinjing: '易筋經' };
+const QIGONG_HASH = /^(?:qigong(?:\/(yijinjing))?|(yijinjing))\/?$/i;
 // 已移除功法的舊網址，以及不存在的養生功法子網址：統一開養生功法頁首
-const QIGONG_LEGACY_HASH = /^(?:qigong\/.+|(?:baduanjin|liuzijue|wuqinxi|zuoshi|seated-baduanjin|shierduanjin)(?:\/.*)?)$/i;
+const QIGONG_LEGACY_HASH = /^(?:qigong\/.+|(?:baduanjin|liuzijue|wuqinxi|zuoshi|seated-baduanjin|shierduanjin|mawangdui)(?:\/.*)?)$/i;
 
 export function isLegacyQigongHash(hash) {
   const h = parseHash(hash);
@@ -572,7 +572,6 @@ export function qigongTabFromHash(hash) {
 /** 養生功法示範影片：點按鈕才在原地載入 youtube-nocookie 內嵌播放器，收合時把 iframe 從 DOM 移除以停止播放。 */
 export const QIGONG_YT_VIDEOS = {
   yijinjing: { id: '3AGco6h3FtM', title: '易筋經完整動作示範影片', url: 'https://youtu.be/3AGco6h3FtM' },
-  mawangdui: { id: 'jNQk0_BjdiM', title: '馬王堆導引術完整動作示範影片', url: 'https://youtu.be/jNQk0_BjdiM' },
 };
 export const QIGONG_YT_LABEL_OPEN = '▶ YouTube 示範影片（完整版）';
 export const QIGONG_YT_LABEL_CLOSE = '▼ 收合示範影片';
@@ -584,7 +583,7 @@ export function qigongYoutubeEmbedSrc(id) {
 }
 
 /**
- * 綁定養生功法的兩顆示範影片按鈕。回傳 { collapseAll, openSet }：
+ * 綁定養生功法的示範影片按鈕。回傳 { collapseAll, openSet }：
  * collapseAll 收合目前展開的播放器並移除 iframe（離開養生功法分頁時呼叫）。
  */
 export function bindQigongYoutube(doc, win) {
@@ -2435,7 +2434,7 @@ function mount(doc, win) {
     win.location.hash = '#/3d/m/' + encodeURIComponent(id);
   }
 
-  /* ── 養生功法分頁：易筋經 → 馬王堆導引術，同一頁由上往下長捲動 ── */
+  /* ── 養生功法分頁：易筋經 ── */
   let qgShown = false;
   let qgTop = 0;
   let qgLastHash = null;
@@ -2481,9 +2480,9 @@ function mount(doc, win) {
     showQigongTab(tab, reenter);
   }
 
-  /** 易筋經一覽／馬王堆導引術一覽往下跳：捲到該勢／該式的說明卡片。 */
+  /** 易筋經一覽往下跳：捲到該勢的說明卡片。 */
   function jumpToQigongForm(ref) {
-    const m = /^(yjj|mwd):([0-9]{1,2})$/.exec(String(ref || ''));
+    const m = /^(yjj):([0-9]{1,2})$/.exec(String(ref || ''));
     if (!m || !bScroll) return;
     scrollQigongTo(bScroll.querySelector('[data-' + m[1] + '-form="' + m[2] + '"]'));
   }
@@ -2780,11 +2779,6 @@ function mount(doc, win) {
   if (bView) qgYt = bindQigongYoutube(doc, win);
 
   if (bView) bView.addEventListener('click', (e) => {
-    const setJump = e.target.closest && e.target.closest('[data-qg-jump-set]');
-    if (setJump) {
-      scrollQigongTo(qigongSetEl(setJump.getAttribute('data-qg-jump-set')));
-      return;
-    }
     const formJump = e.target.closest && e.target.closest('[data-qg-jump]');
     if (formJump) {
       jumpToQigongForm(formJump.getAttribute('data-qg-jump'));
