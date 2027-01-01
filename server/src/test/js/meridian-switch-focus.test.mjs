@@ -119,8 +119,8 @@ test('3D 快速切換與模型載入前切換，以最後選擇為準；搜尋�
   t.change('LU');
   t.change('GV');
   t.flush();
-  assert.equal(t.card.code, 'GV26');
-  assert.equal(t.viewer.focused, 'GV26');
+  assert.equal(t.card.code, 'GV1');
+  assert.equal(t.viewer.focused, 'GV1');
 
   t.change('BL');
   t.api.pick3dSearchResult('LI4');
