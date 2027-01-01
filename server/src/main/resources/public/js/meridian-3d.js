@@ -28,8 +28,8 @@ function yieldToPaint() {
 const COORDS_URL = '/meridian-data/acupoints-3d.json';
 const SKIN_BIND_URL = '/meridian-data/acupoints-3d-skin-v16.json';
 export const ANATOMY_URLS = Object.freeze({
-  muscles: '/meridian-data/model/anatomy-muscles-v1.glb',
-  skeleton: '/meridian-data/model/anatomy-skeleton-v2.glb',
+  muscles: '/meridian-data/model/anatomy-muscles-v2.glb',
+  skeleton: '/meridian-data/model/anatomy-skeleton-v3.glb',
   organs: '/meridian-data/model/anatomy-organs-v1.glb',
 });
 export const SKIN_MODES = Object.freeze(['opaque', 'translucent', 'hidden']);

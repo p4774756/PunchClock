@@ -15,8 +15,8 @@ test('解剖圖層常數與體表模式正規化', () => {
   assert.deepEqual(mod.SKIN_MODES, ['opaque', 'translucent', 'hidden']);
   assert.equal(mod.DEFAULT_SKIN_MODE, 'opaque');
   assert.equal(mod.TRANSLUCENT_SKIN_OPACITY, 0.28);
-  assert.equal(mod.ANATOMY_URLS.muscles, '/meridian-data/model/anatomy-muscles-v1.glb');
-  assert.equal(mod.ANATOMY_URLS.skeleton, '/meridian-data/model/anatomy-skeleton-v2.glb');
+  assert.equal(mod.ANATOMY_URLS.muscles, '/meridian-data/model/anatomy-muscles-v2.glb');
+  assert.equal(mod.ANATOMY_URLS.skeleton, '/meridian-data/model/anatomy-skeleton-v3.glb');
   assert.equal(mod.ANATOMY_URLS.organs, '/meridian-data/model/anatomy-organs-v1.glb');
 
   for (const ok of ['opaque', 'translucent', 'hidden']) {
@@ -74,7 +74,7 @@ test('meridian.html 包含圖層按鈕、體表／骨骼／臟腑控制、固定
   assert.ok(html.includes('解剖圖層固定於自然站姿'));
   assert.ok(html.includes('href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html"'));
   assert.ok(html.includes('target="_blank" rel="noopener noreferrer">BodyParts3D, © The Database Center for Life Science (CC BY 4.0)</a>'));
-  assert.match(read('meridian-sw.js'), /meridian-v93-/);
+  assert.match(read('meridian-sw.js'), /meridian-v94-/);
 });
 
 test('meridian-sw.js 將解剖 GLB 模型納入 MODEL_CACHE 按需快取', () => {
@@ -83,14 +83,14 @@ test('meridian-sw.js 將解剖 GLB 模型納入 MODEL_CACHE 按需快取', () =>
   const end = sw.indexOf('}', start);
   const fn = new Function(sw.slice(start, end + 1) + '; return isModelAsset;')();
   assert.equal(fn('/meridian-data/model/meridian-white-bikini-v19.glb'), true);
-  assert.equal(fn('/meridian-data/model/anatomy-muscles-v1.glb'), true);
-  assert.equal(fn('/meridian-data/model/anatomy-skeleton-v2.glb'), true);
+  assert.equal(fn('/meridian-data/model/anatomy-muscles-v2.glb'), true);
+  assert.equal(fn('/meridian-data/model/anatomy-skeleton-v3.glb'), true);
   assert.equal(fn('/meridian-data/model/anatomy-organs-v1.glb'), true);
   assert.equal(fn('/meridian-data/acupoints-3d.json'), false);
 });
 
 test('骨骼與臟腑 GLB 模型檔存在、格式有效且體積合理', () => {
-  for (const rel of ['meridian-data/model/anatomy-muscles-v1.glb', 'meridian-data/model/anatomy-skeleton-v2.glb', 'meridian-data/model/anatomy-organs-v1.glb']) {
+  for (const rel of ['meridian-data/model/anatomy-muscles-v2.glb', 'meridian-data/model/anatomy-skeleton-v3.glb', 'meridian-data/model/anatomy-organs-v1.glb']) {
     const full = join(publicRoot, rel);
     assert.equal(existsSync(full), true, rel + ' 應存在');
     const st = statSync(full);
@@ -98,4 +98,69 @@ test('骨骼與臟腑 GLB 模型檔存在、格式有效且體積合理', () => 
     const buf = readFileSync(full);
     assert.equal(buf.subarray(0, 4).toString('ascii'), 'glTF', rel + ' 應為有效 GLB 檔頭');
   }
+});
+
+test('手臂肌肉與骨骼在左右手肘均居中於皮膚輪廓內，肘部穴位維持肱二頭肌兩側順序', () => {
+  const coords = JSON.parse(read('meridian-data/acupoints-3d.json'));
+  const point = (code) => coords.points.find((p) => p.code === code);
+  const crossSection = (url, y, sign) => {
+    const buf = readFileSync(join(publicRoot, url.slice(1)));
+    const jsonLength = buf.readUInt32LE(12);
+    const gltf = JSON.parse(buf.subarray(20, 20 + jsonLength).toString('utf8'));
+    const binStart = 20 + jsonLength + 8;
+    const primitive = gltf.meshes[0].primitives[0];
+    const accessor = (index) => {
+      const a = gltf.accessors[index];
+      const v = gltf.bufferViews[a.bufferView];
+      const size = a.componentType === 5123 ? 2 : 4;
+      const n = a.type === 'VEC3' ? 3 : 1;
+      const base = binStart + (v.byteOffset || 0) + (a.byteOffset || 0);
+      return { count: a.count, get(i, k = 0) {
+        const off = base + i * (v.byteStride || size * n) + k * size;
+        if (a.componentType === 5126) return buf.readFloatLE(off);
+        if (a.componentType === 5123) return buf.readUInt16LE(off);
+        if (a.componentType === 5125) return buf.readUInt32LE(off);
+        throw new Error('Unsupported accessor');
+      } };
+    };
+    const pos = accessor(primitive.attributes.POSITION);
+    const idx = accessor(primitive.indices);
+    let min = Infinity, max = -Infinity;
+    for (let i = 0; i < idx.count; i += 3) {
+      const tri = [idx.get(i), idx.get(i + 1), idx.get(i + 2)];
+      if (tri.some((v) => pos.get(v, 0) * sign < 0.14)) continue;
+      for (let e = 0; e < 3; e++) {
+        const a = tri[e], b = tri[(e + 1) % 3];
+        const ay = pos.get(a, 1), by = pos.get(b, 1);
+        if ((ay - y) * (by - y) >= 0) continue;
+        const t = (y - ay) / (by - ay);
+        const x = sign * (pos.get(a, 0) + t * (pos.get(b, 0) - pos.get(a, 0)));
+        min = Math.min(min, x); max = Math.max(max, x);
+      }
+    }
+    return { min, max };
+  };
+
+  for (let side = 0; side < 2; side++) {
+    const ht3 = point('HT3').pts[side], pc3 = point('PC3').pts[side], lu5 = point('LU5').pts[side];
+    const sign = Math.sign(pc3[0]);
+    assert.ok(Math.abs(ht3[0]) < Math.abs(pc3[0]) && Math.abs(pc3[0]) < Math.abs(lu5[0]));
+    for (const y of [1.072, 1.0, 0.95]) {
+      const muscle = crossSection(mod.ANATOMY_URLS.muscles, y, sign);
+      const bone = crossSection(mod.ANATOMY_URLS.skeleton, y, sign);
+      assert.ok(Number.isFinite(muscle.min) && Number.isFinite(bone.min));
+      assert.ok(muscle.max - muscle.min > (y === 0.95 ? 0.037 : 0.044), '手臂肌肉寬度不足');
+      assert.ok(bone.min >= muscle.min - 0.002 && bone.max <= muscle.max + 0.002, '手臂骨骼應位於肌肉輪廓內');
+      if (y === 1.072) {
+        for (const p of [ht3, pc3, lu5]) {
+          assert.ok(Math.abs(p[0]) > muscle.min && Math.abs(p[0]) < muscle.max, p.join(',') + ' 應位於手肘肌肉輪廓內');
+        }
+      }
+    }
+  }
+  for (const code of ['LU5', 'PC3', 'HT3', 'LU6']) {
+    const [a, b] = point(code).pts;
+    assert.ok(Math.abs(a[0] + b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6 && Math.abs(a[2] - b[2]) < 1e-6, code);
+  }
+  assert.deepEqual(point('LU6').pts.map((p) => p.slice(0, 3)), [[0.2254, 1.0082, -0.048], [-0.2254, 1.0082, -0.048]]);
 });
