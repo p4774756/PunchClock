@@ -154,6 +154,44 @@ const OVERVIEW_RADIUS = 0.0017;
 const OVERVIEW_EXTRA_RADIUS = 0.0010;
 const HIT_RADIUS = 0.0155;
 
+/** 新版座標與皮膚綁定必須一致；舊 Service Worker 可能仍回傳之前快取的綁定。 */
+export function skinBindingsCoverPaths(coords, bind) {
+  if (!bind || !bind.bindings || !Array.isArray(bind.mats)) return false;
+  const pts = new Map((coords.points || []).map((pt) => [pt.code, pt]));
+  const checked = new Set();
+  for (const m of coords.meridians || []) {
+    for (const path of m.paths || []) {
+      for (const raw of path) {
+        const s = String(raw == null ? '' : raw);
+        const code = s.endsWith(OPP_SUFFIX) ? s.slice(0, -OPP_SUFFIX.length) : s;
+        if (checked.has(code)) continue;
+        checked.add(code);
+        const arr = bind.bindings[code];
+        const pt = pts.get(code);
+        if (!Array.isArray(arr) || !arr.length || (pt && arr.length !== pt.pts.length)) return false;
+        for (const rec of arr) {
+          if (!Array.isArray(rec) || rec.length < 8 || !rec.slice(0, 8).every(Number.isFinite) || !bind.mats[rec[0]]) return false;
+        }
+      }
+    }
+  }
+  return true;
+}
+
+export async function refreshIncompleteSkinBindings(coords, bind, fetchImpl = fetch) {
+  if (skinBindingsCoverPaths(coords, bind)) return bind;
+  try {
+    // 不同的查詢參數可繞過仍在運作的舊 Service Worker 快取。
+    const suffix = Date.now().toString(36) + Math.random().toString(36).slice(2);
+    const res = await fetchImpl(SKIN_BIND_URL + '?refresh=' + suffix, { cache: 'reload' });
+    if (res && res.ok) {
+      const fresh = await res.json();
+      if (skinBindingsCoverPaths(coords, fresh)) return fresh;
+    }
+  } catch (e) { /* 離線或重取失敗：繪製時略過無法定位的導引點 */ }
+  return bind;
+}
+
 function hexColor(s, fallback = DEFAULT_MERIDIAN_COLOR) {
   try { return new THREE.Color(s || fallback); } catch (e) { return new THREE.Color(fallback); }
 }
@@ -1499,6 +1537,7 @@ export function createMeridian3DViewer(opts) {
         _tv0.z * u + _tv1.z * v + _tv2.z * w
       );
 
+      if (!Number.isFinite(_tp.x) || !Number.isFinite(_tp.y) || !Number.isFinite(_tp.z)) continue;
       _te1.subVectors(_tv1, _tv0);
       _te2.subVectors(_tv2, _tv0);
       _tn.crossVectors(_te1, _te2);
@@ -1508,6 +1547,7 @@ export function createMeridian3DViewer(opts) {
       }
       mk.surface.copy(_tp).addScaledVector(mk.normal, signedN);
       mk.pos.copy(mk.surface).addScaledVector(mk.normal, DOT_SURFACE_OFFSET);
+      mk.resolved = true;
       mk.mesh.position.copy(mk.pos);
       mk.hitMesh.position.copy(mk.pos);
       if (mk.code === activeCode && !selMarker) selMarker = mk;
@@ -2040,6 +2080,15 @@ export function createMeridian3DViewer(opts) {
     return liveByCode;
   }
 
+  // 導引點尚未貼到皮膚時仍是初始的 (0,0,0)，不可用來畫線。
+  function isUsablePathMarker(mk) {
+    if (!mk || (mk.guide && !mk.resolved)) return false;
+    const p = mk.surface, n = mk.normal;
+    if (!p || !n) return false;
+    return [p.x, p.y, p.z, n.x, n.y, n.z].every(Number.isFinite)
+      && (p.x * p.x + p.y * p.y + p.z * p.z) > 1e-8;
+  }
+
   /** 建立某條經絡（左右兩側、含分支）的貼膚管線幾何，回傳 TubeGeometry 陣列。 */
   function buildMeridianTubeGeometries(key, liveByCode, radius) {
     const out = [];
@@ -2051,23 +2100,37 @@ export function createMeridian3DViewer(opts) {
         return arr ? Math.max(mx, arr.length) : mx;
       }, 1);
       for (let side = 0; side < maxSides; side++) {
-        const curvePts = [];
-        for (let k = 1; k < path.length; k++) {
-          const ma = pathNodeMarker(liveByCode, path[k - 1], side);
+        let curvePts = [];
+        const flush = () => {
+          if (curvePts.length >= 2) {
+            const curve = new THREE.CatmullRomCurve3(curvePts, false, 'centripetal', 0.35);
+            out.push(new THREE.TubeGeometry(curve, Math.max(20, curvePts.length * 2), radius, 6, false));
+          }
+          curvePts = [];
+        };
+        let ma = null;
+        for (let k = 0; k < path.length; k++) {
           const mb = pathNodeMarker(liveByCode, path[k], side);
-          if (!ma || !mb) continue;
-          const a = ma.surface.clone();
-          const na = ma.normal.clone().normalize();
-          const b = mb.surface.clone();
-          const nb = mb.normal.clone().normalize();
-          // 不跨左右半身硬連
-          if (a.distanceTo(b) > 0.35 && a.x * b.x < -0.002) continue;
-          const seg = sampleSurfaceArc(a, na, b, nb, Math.max(4, Math.min(10, Math.round(a.distanceTo(b) / 0.025))));
-          for (let j = curvePts.length ? 1 : 0; j < seg.length; j++) curvePts.push(seg[j]);
+          if (!isUsablePathMarker(mb)) {
+            // 缺少節點時斷開，不跨過缺點連出直線
+            flush();
+            ma = null;
+            continue;
+          }
+          if (ma) {
+            const a = ma.surface.clone();
+            const na = ma.normal.clone().normalize();
+            const b = mb.surface.clone();
+            const nb = mb.normal.clone().normalize();
+            // 不跨左右半身硬連
+            if (!(a.distanceTo(b) > 0.35 && a.x * b.x < -0.002)) {
+              const seg = sampleSurfaceArc(a, na, b, nb, Math.max(4, Math.min(10, Math.round(a.distanceTo(b) / 0.025))));
+              for (let j = curvePts.length ? 1 : 0; j < seg.length; j++) curvePts.push(seg[j]);
+            }
+          }
+          ma = mb;
         }
-        if (curvePts.length < 2) continue;
-        const curve = new THREE.CatmullRomCurve3(curvePts, false, 'centripetal', 0.35);
-        out.push(new THREE.TubeGeometry(curve, Math.max(20, curvePts.length * 2), radius, 6, false));
+        flush();
       }
     }
     return out;
@@ -2527,6 +2590,7 @@ export function createMeridian3DViewer(opts) {
       if (bindResp && bindResp.ok) {
         try { skinBindData = await bindResp.json(); } catch (e) { skinBindData = null; }
       }
+      skinBindData = await refreshIncompleteSkinBindings(coordsData, skinBindData);
 
       if (typeof onProgress === 'function') onProgress('下載模型…', { stage: 'download', percent: 5, loaded: 0, total: MODEL_FILE_BYTES });
       const loader = new GLTFLoader();
