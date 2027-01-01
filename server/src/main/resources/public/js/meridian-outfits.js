@@ -11,9 +11,25 @@ export const OCCUPATION_OUTFITS = Object.freeze([
   Object.freeze({ id: 'office', label: '上班族套裝', opaque: false, defaultColor: 'charcoal' }),
   Object.freeze({ id: 'doctor', label: '醫師白袍', opaque: false, defaultColor: 'white' }),
   Object.freeze({ id: 'flight', label: '空服員', opaque: false, defaultColor: 'navy' }),
-  Object.freeze({ id: 'yoga', label: '瑜珈老師', opaque: false, defaultColor: 'sage' }),
+  Object.freeze({ id: 'yoga', label: '瑜珈老師', opaque: false, defaultColor: 'lilac' }),
 ]);
 export const DEFAULT_OCCUPATION = 'nurse';
+
+export const OCCUPATION_GLB_CONFIG = Object.freeze({
+  office: Object.freeze([Object.freeze({ url: '/meridian-data/outfits/office-suit.glb' })]),
+  flight: Object.freeze([Object.freeze({ url: '/meridian-data/outfits/flight-suit.glb' })]),
+  nurse: Object.freeze([
+    Object.freeze({ url: '/meridian-data/outfits/shared-pants.glb' }),
+    Object.freeze({ url: '/meridian-data/outfits/nurse-scrub.glb' }),
+  ]),
+  doctor: Object.freeze([
+    Object.freeze({ url: '/meridian-data/outfits/shared-pants.glb' }),
+    Object.freeze({ url: '/meridian-data/outfits/shared-top.glb', roleOverride: 'secondary' }),
+  ]),
+  student: Object.freeze([Object.freeze({ url: '/meridian-data/outfits/shared-top.glb' })]),
+  yoga: Object.freeze([]),
+});
+
 
 export const LEGACY_OUTFIT_MAP = Object.freeze({
   dress: 'nurse',
@@ -65,6 +81,7 @@ export const OCCUPATION_PALETTES = Object.freeze({
     Object.freeze({ id: 'teal', label: '藍綠', hex: '#2f6066' }),
   ]),
   yoga: Object.freeze([
+    Object.freeze({ id: 'lilac', label: '薰衣草紫', hex: '#9b84b8' }),
     Object.freeze({ id: 'sage', label: '灰綠', hex: '#7c9984' }),
     Object.freeze({ id: 'black', label: '黑色', hex: '#353942' }),
     Object.freeze({ id: 'blue', label: '霧藍', hex: '#6b86a4' }),
@@ -763,11 +780,21 @@ function buildFittedShell(body, an, spec) {
     relevant[i] = 1;
     const x = pos.getX(i), z = pos.getZ(i);
     const front = smooth((-z - 0.01) / 0.05);
-    const neckY = spec.scoop ? (topY - front * 0.032 * clamp01(1 - Math.abs(x) / 0.08)) : topY;
+    const back = smooth((z - 0.005) / 0.05);
+    let neckY = spec.scoop ? (topY - front * (spec.tankCut ? 0.072 : 0.032) * clamp01(1 - Math.abs(x) / (spec.tankCut ? 0.078 : 0.08))) : topY;
+    if (spec.tankCut) {
+      // 背後微挖美背運動領口
+      neckY -= back * 0.052 * clamp01(1 - Math.abs(x) / 0.072);
+    }
     fields[i * 3] = y - hemY;
     fields[i * 3 + 1] = neckY - y;
     let reg = 1;
-    if (an.armW[i] >= 0.42) {
+    if (spec.tankCut) {
+      // 無袖運動背心：肩膀外側袖口自然內收，手臂完全露出
+      const strapOuterX = y > 1.28 ? lerp(0.118, 0.106, clamp01((y - 1.28) / 0.10)) : 0.158;
+      const underArm = Math.abs(x) > strapOuterX && y > 1.19;
+      if (an.armW[i] >= 0.32 || underArm) reg = -1;
+    } else if (an.armW[i] >= 0.42) {
       if (spec.arms === false || an.handW[i] > 0.35) reg = -1;
       else reg = y > (spec.cuff || 0.885) ? 1 : -1;
     }
@@ -990,35 +1017,36 @@ function buildFrontPatch(an, pts, thickness = 0.005, boneName = 'spine_03') {
 }
 
 function buildSchoolBow(an) {
-  // 經典學生制服蝴蝶結領結（左右展開，避開正中任脈線仍清晰可見）
+  // 經典學生制服蝴蝶結領結（左右展開，清晰置於白襯衫領口前）
   const parts = [];
+  const zb = 0.010;
   // 中央結
   parts.push(buildFrontPatch(an, [
-    [[-0.013, 1.372, 0.018, 0.84], [0, 1.372, 0.024, 1.04], [0.013, 1.372, 0.018, 0.84]],
-    [[-0.012, 1.348, 0.018, 0.82], [0, 1.348, 0.024, 1.02], [0.012, 1.348, 0.018, 0.82]],
-  ], 0.005, 'spine_03'));
+    [[-0.014, 1.368, 0.018 + zb, 0.84], [0, 1.368, 0.025 + zb, 1.04], [0.014, 1.368, 0.018 + zb, 0.84]],
+    [[-0.013, 1.342, 0.018 + zb, 0.82], [0, 1.342, 0.025 + zb, 1.02], [0.013, 1.342, 0.018 + zb, 0.82]],
+  ], 0.006, 'spine_03'));
   // 左右蝴蝶結翼 + 垂帶
   for (const side of [1, -1]) {
     const xIn = side * 0.010, xMid = side * 0.036, xOut = side * 0.056;
     const wing = side > 0
       ? [
-          [[xIn, 1.368, 0.018, 0.82], [xMid, 1.376, 0.023, 1.02], [xOut, 1.372, 0.018, 0.84]],
-          [[xIn, 1.350, 0.018, 0.80], [xMid, 1.342, 0.023, 0.96], [xOut, 1.346, 0.018, 0.80]],
+          [[xIn, 1.366, 0.028, 0.82], [xMid, 1.374, 0.033, 1.02], [xOut, 1.370, 0.028, 0.84]],
+          [[xIn, 1.346, 0.028, 0.80], [xMid, 1.338, 0.033, 0.96], [xOut, 1.342, 0.028, 0.80]],
         ]
       : [
-          [[xOut, 1.372, 0.018, 0.84], [xMid, 1.376, 0.023, 1.02], [xIn, 1.368, 0.018, 0.82]],
-          [[xOut, 1.346, 0.018, 0.80], [xMid, 1.342, 0.023, 0.96], [xIn, 1.350, 0.018, 0.80]],
+          [[xOut, 1.370, 0.028, 0.84], [xMid, 1.374, 0.033, 1.02], [xIn, 1.366, 0.028, 0.82]],
+          [[xOut, 1.342, 0.028, 0.80], [xMid, 1.338, 0.033, 0.96], [xIn, 1.346, 0.028, 0.80]],
         ];
     parts.push(buildFrontPatch(an, wing, 0.005, 'spine_03'));
     const tIn = side * 0.006, tMid = side * 0.020, tOut = side * 0.032;
     const tail = side > 0
       ? [
-          [[tIn, 1.350, 0.018, 0.86], [tMid, 1.348, 0.022, 1.00], [tOut, 1.346, 0.018, 0.86]],
-          [[tIn * 1.6, 1.286, 0.022, 0.80], [tMid * 1.3, 1.280, 0.025, 0.92], [tOut * 1.2, 1.284, 0.020, 0.78]],
+          [[tIn, 1.346, 0.028, 0.86], [tMid, 1.344, 0.032, 1.00], [tOut, 1.342, 0.028, 0.86]],
+          [[tIn * 1.6, 1.282, 0.030, 0.80], [tMid * 1.3, 1.276, 0.033, 0.92], [tOut * 1.2, 1.280, 0.028, 0.78]],
         ]
       : [
-          [[tOut, 1.346, 0.018, 0.86], [tMid, 1.348, 0.022, 1.00], [tIn, 1.350, 0.018, 0.86]],
-          [[tOut * 1.2, 1.284, 0.020, 0.78], [tMid * 1.3, 1.280, 0.025, 0.92], [tIn * 1.6, 1.286, 0.022, 0.80]],
+          [[tOut, 1.342, 0.028, 0.86], [tMid, 1.344, 0.032, 1.00], [tIn, 1.346, 0.028, 0.86]],
+          [[tOut * 1.2, 1.280, 0.028, 0.78], [tMid * 1.3, 1.276, 0.033, 0.92], [tIn * 1.6, 1.282, 0.030, 0.80]],
         ];
     parts.push(buildFrontPatch(an, tail, 0.004, 'spine_03'));
   }
@@ -1074,15 +1102,78 @@ function buildButtons(an, ys, zOff = 0.028) {
 }
 
 function buildFlightScarf(an) {
-  const neckBand = buildBand(an, 1.408, 1.365, 0.022, 48, 0.98);
-  // 右側垂墜領巾尾
-  const tail = buildFrontPatch(an, [
-    [[0.005, 1.375, 0.028, 0.86], [0.028, 1.372, 0.034, 1.04], [0.048, 1.365, 0.028, 0.86]],
-    [[0.018, 1.310, 0.028, 0.90], [0.042, 1.305, 0.034, 1.02], [0.066, 1.298, 0.026, 0.84]],
-    [[0.030, 1.230, 0.025, 0.86], [0.056, 1.220, 0.030, 0.98], [0.078, 1.210, 0.022, 0.80]],
-    [[0.046, 1.185, 0.020, 0.76], [0.062, 1.180, 0.024, 0.84], [0.070, 1.175, 0.018, 0.74]],
+  // 優雅貼頸航空絲巾：繞頸一圈（半徑約 5.8cm，不再橫跨雙肩）+ 右鎖骨立體絲巾結與垂帶
+  const parts = [];
+  const segs = 36, rows = 4;
+  const positions = [], uvs = [], colors = [], skinIndices = [], skinWeights = [], indices = [];
+  const neckBone = an.boneIndex('neck_01'), chestBone = an.boneIndex('spine_03');
+  for (let r = 0; r <= rows; r++) {
+    const t = r / rows;
+    const y = lerp(1.404, 1.366, t);
+    const rx = lerp(0.056, 0.064, t);
+    const rz = lerp(0.058, 0.068, t);
+    const cz = lerp(0.002, -0.006, t);
+    const shade = 0.84 + 0.16 * Math.sin(t * Math.PI);
+    for (let s = 0; s <= segs; s++) {
+      const a = (s / segs) * Math.PI * 2;
+      const x = Math.sin(a) * rx;
+      const z = cz - Math.cos(a) * rz;
+      positions.push(x, y, z);
+      uvs.push(s / segs * 4, t);
+      colors.push(shade, shade, shade);
+      skinIndices.push(neckBone, chestBone, 0, 0);
+      skinWeights.push(0.55 * (1 - t) + 0.25, 0.45 * t + 0.20, 0, 0);
+    }
+  }
+  const stride = segs + 1;
+  for (let r = 0; r < rows; r++) {
+    for (let s = 0; s < segs; s++) {
+      const a = r * stride + s, b = a + 1, c = a + stride, d = c + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+  parts.push(finalizeGeometry(positions, uvs, colors, skinIndices, skinWeights, indices));
+  // 前側斜結與小巧絲巾垂尾（貼於領口前，不干擾肩膀）
+  const knot = buildFrontPatch(an, [
+    [[0.006, 1.376, 0.014, 0.88], [0.020, 1.376, 0.020, 1.06], [0.034, 1.374, 0.014, 0.88]],
+    [[0.008, 1.354, 0.014, 0.84], [0.022, 1.352, 0.020, 1.02], [0.036, 1.352, 0.014, 0.84]],
   ], 0.005, 'spine_03');
-  return mergeList([neckBand, tail]);
+  const tail = buildFrontPatch(an, [
+    [[0.012, 1.356, 0.014, 0.90], [0.025, 1.354, 0.019, 1.04], [0.036, 1.350, 0.014, 0.88]],
+    [[0.016, 1.310, 0.014, 0.90], [0.030, 1.304, 0.019, 1.02], [0.043, 1.298, 0.013, 0.86]],
+    [[0.020, 1.270, 0.013, 0.82], [0.033, 1.264, 0.017, 0.94], [0.044, 1.260, 0.012, 0.78]],
+  ], 0.004, 'spine_03');
+  parts.push(knot, tail);
+  return mergeList(parts);
+}
+
+function buildNurseBadge(an) {
+  // 左胸護理師識別證名牌（清楚區隔護士與瑜珈服）
+  return buildFrontPatch(an, [
+    [[0.042, 1.252, 0.024, 0.96], [0.062, 1.252, 0.027, 1.04], [0.082, 1.252, 0.024, 0.96]],
+    [[0.042, 1.216, 0.024, 0.92], [0.062, 1.216, 0.027, 1.00], [0.082, 1.216, 0.024, 0.92]],
+  ], 0.003, 'spine_03');
+}
+
+function buildStethoscope(an) {
+  // 醫師聽診器軟管（自然垂掛於頸部兩側至胸口）
+  const parts = [];
+  for (const side of [1, -1]) {
+    const xTop = side * 0.056, xMid = side * 0.064, xBot = side * 0.058;
+    const w = 0.007;
+    const rows = [
+      [[xTop - w, 1.388, 0.018, 0.82], [xTop, 1.388, 0.024, 1.0], [xTop + w, 1.388, 0.018, 0.82]],
+      [[xMid - w, 1.300, 0.022, 0.82], [xMid, 1.300, 0.028, 1.0], [xMid + w, 1.300, 0.022, 0.82]],
+      [[xBot - w, 1.190, 0.024, 0.82], [xBot, 1.190, 0.030, 1.0], [xBot + w, 1.190, 0.024, 0.82]],
+    ];
+    parts.push(buildFrontPatch(an, rows, 0.004, 'spine_03'));
+  }
+  // 聽診頭圓盤（右側胸前）
+  parts.push(buildFrontPatch(an, [
+    [[0.046, 1.192, 0.026, 0.85], [0.058, 1.196, 0.032, 1.05], [0.070, 1.192, 0.026, 0.85]],
+    [[0.046, 1.170, 0.026, 0.80], [0.058, 1.166, 0.032, 0.98], [0.070, 1.170, 0.026, 0.80]],
+  ], 0.005, 'spine_03'));
+  return mergeList(parts);
 }
 
 // ── 主建構函式：回傳某職業服裝的各分層衣片 ──
@@ -1090,135 +1181,138 @@ function buildFlightScarf(an) {
 // role: 'main' | 'secondary' | 'white' | 'accent' | 'trim'
 // layer: 0=內搭褲/內搭衣, 1=外罩上衣/裙/白袍, 2=立體細節（領、翻領、口袋、領帶、領巾）
 
-export function buildOccupationPieces(body, outfitId) {
+export function buildOccupationPieces(body, outfitId, opts = {}) {
   if (!body || !body.geometry || !body.skeleton) return [];
   const id = normalizeOccupation(outfitId);
+  const withGlb = !!opts.withGlb;
   const an = createBodyAnalyzer(body);
   const pieces = [];
   const shoulderYoke = (offset = 0.012, scoop = false) => buildFittedShell(body, an, {
     top: 1.394, hem: 1.29, offset, arms: true, cuff: 1.275, scoop,
   });
-  const add = (role, geometry, opts = {}) => {
+  const add = (role, geometry, o = {}) => {
     if (!geometry) return;
     pieces.push({
       role,
-      layer: opts.layer == null ? 1 : opts.layer,
-      fabric: opts.fabric || 'cotton',
-      hasBack: opts.hasBack !== false,
+      layer: o.layer == null ? 1 : o.layer,
+      fabric: o.fabric || 'cotton',
+      hasBack: o.hasBack !== false,
       geometry,
     });
   };
 
   if (id === 'nurse') {
-    // 寬鬆刷手服直筒長褲（先畫內層）
-    add('secondary', buildStraightTrousers(an, {
-      waist: 0.99, hem: 0.11, hipEase: 0.018, legEase: 0.020, thighMinR: 0.088, ankleMinR: 0.064,
-    }), { layer: 0, fabric: 'linen' });
-    // 寬鬆 V 領短袖刷手服上衣 + 短袖管
-    add('main', buildDrapedTorso(an, {
-      top: 1.385, hem: 0.84, ease: 0.020, drape: 0.85, flare: 0.018, vNeck: 0.095,
-    }), { layer: 1, fabric: 'linen' });
-    add('main', mergeList([shoulderYoke(0.013, true), buildSleeves(an, {
-      top: 1.355, cuff: 1.155, ease: 0.020, cuffFlare: 0.012, minR: 0.056,
-    })]), { layer: 1, fabric: 'linen' });
-    // 胸前口袋 + 下擺雙側口袋 + 領口滾邊
+    if (!withGlb) {
+      add('secondary', buildStraightTrousers(an, {
+        waist: 0.99, hem: 0.11, hipEase: 0.018, legEase: 0.020, thighMinR: 0.088, ankleMinR: 0.064,
+      }), { layer: 0, fabric: 'linen' });
+      add('main', buildDrapedTorso(an, {
+        top: 1.385, hem: 0.84, ease: 0.020, drape: 0.85, flare: 0.018, vNeck: 0.095,
+      }), { layer: 1, fabric: 'linen' });
+      add('main', mergeList([shoulderYoke(0.013, true), buildSleeves(an, {
+        top: 1.355, cuff: 1.155, ease: 0.020, cuffFlare: 0.012, minR: 0.056,
+      })]), { layer: 1, fabric: 'linen' });
+    }
+    // 胸前識別證 + 雙側下擺口袋
+    add('accent', buildNurseBadge(an), { layer: 2, fabric: 'satin', hasBack: false });
     add('trim', mergeList([
-      buildPocket(an, 0.032, 0.096, 1.255, 1.185, 0.026),
-      buildPocket(an, 0.045, 0.115, 0.96, 0.87, 0.028),
-      buildPocket(an, -0.115, -0.045, 0.96, 0.87, 0.028),
+      buildPocket(an, 0.045, 0.112, 0.96, 0.87, 0.024),
+      buildPocket(an, -0.112, -0.045, 0.96, 0.87, 0.024),
     ]), { layer: 2, fabric: 'linen', hasBack: false });
   } else if (id === 'student') {
-    // 白色短袖襯衫（寬鬆垂墜）+ 立體短袖 + 襯衫翻領
-    add('white', buildDrapedTorso(an, {
-      top: 1.392, hem: 0.97, ease: 0.015, drape: 0.65, flare: 0.008, placket: true,
-    }), { layer: 0, fabric: 'linen' });
-    add('white', mergeList([shoulderYoke(0.012, false), buildSleeves(an, {
-      top: 1.355, cuff: 1.16, ease: 0.018, cuffFlare: 0.010, minR: 0.054,
-    })]), { layer: 0, fabric: 'linen' });
-    // 及膝百褶裙（20 道立體刀褶 + 腰頭）
+    if (!withGlb) {
+      add('white', buildDrapedTorso(an, {
+        top: 1.392, hem: 0.97, ease: 0.015, drape: 0.65, flare: 0.008, placket: true,
+      }), { layer: 0, fabric: 'linen' });
+      add('white', mergeList([shoulderYoke(0.012, false), buildSleeves(an, {
+        top: 1.355, cuff: 1.16, ease: 0.018, cuffFlare: 0.010, minR: 0.054,
+      })]), { layer: 0, fabric: 'linen' });
+    }
+    // 及膝 24 道刀褶百褶裙 + 立體腰頭
     add('main', buildSkirt(an, {
-      waist: 0.99, hem: 0.50, pleats: 20, pleatDepth: 0.018, ease: 0.020, flare: 0.055,
-    }), { layer: 1, fabric: 'drape' });
-    add('main', buildBand(an, 1.008, 0.968, 0.022, 64, 0.88), { layer: 2, fabric: 'drape', hasBack: false });
-    // 立體白領 + 深色領帶
-    add('white', buildShirtCollar(an, 0.016), { layer: 2, fabric: 'linen' });
+      waist: 0.99, hem: 0.50, pleats: 24, pleatDepth: 0.020, ease: 0.020, flare: 0.058,
+    }), { layer: 1, fabric: 'suit' });
+    add('main', buildBand(an, 1.008, 0.968, 0.022, 64, 0.86), { layer: 2, fabric: 'suit', hasBack: false });
+    // 立體白襯衫翻領 + 酒紅學院蝴蝶結
+    add('white', buildShirtCollar(an, 0.015), { layer: 2, fabric: 'linen' });
     add('accent', buildSchoolBow(an), { layer: 2, fabric: 'satin', hasBack: false });
   } else if (id === 'office') {
-    // 內搭白襯衫（領口與 V 領處露出）+ 白領
-    add('white', buildDrapedTorso(an, {
-      top: 1.392, hem: 0.95, ease: 0.011, drape: 0.45, flare: 0.004,
-    }), { layer: 0, fabric: 'linen' });
-    // 直筒西裝長褲
-    add('secondary', buildStraightTrousers(an, {
-      waist: 0.99, hem: 0.11, hipEase: 0.017, legEase: 0.018, thighMinR: 0.086, ankleMinR: 0.060,
-    }), { layer: 0, fabric: 'drape' });
-    // 立體剪裁西裝外套（過臀下擺、墊肩微挺、深 V 領）+ 長袖
-    add('main', buildDrapedTorso(an, {
-      top: 1.39, hem: 0.79, ease: 0.022, drape: 0.58, flare: 0.022, vNeck: 0.15,
-    }), { layer: 1, fabric: 'drape' });
-    add('main', mergeList([shoulderYoke(0.014, true), buildSleeves(an, {
-      top: 1.358, cuff: 0.885, ease: 0.018, cuffFlare: 0.006, minR: 0.044,
-    })]), { layer: 1, fabric: 'drape' });
-    // 翻領 + 白領口 + 鈕扣 + 雙口袋
-    add('white', buildShirtCollar(an, 0.012), { layer: 2, fabric: 'linen' });
-    add('main', buildLapels(an, { zOff: 0.026, topY: 1.38, botY: 1.13, width: 0.036, gapTop: 0.052, gapBot: 0.015 }), { layer: 2, fabric: 'drape', hasBack: false });
-    add('trim', mergeList([
-      buildButtons(an, [1.08, 1.00], 0.028),
-      buildPocket(an, 0.045, 0.112, 0.92, 0.85, 0.030),
-      buildPocket(an, -0.112, -0.045, 0.92, 0.85, 0.030),
-    ]), { layer: 2, fabric: 'drape', hasBack: false });
+    if (!withGlb) {
+      add('white', buildDrapedTorso(an, {
+        top: 1.392, hem: 0.95, ease: 0.011, drape: 0.45, flare: 0.004,
+      }), { layer: 0, fabric: 'linen' });
+      add('secondary', buildStraightTrousers(an, {
+        waist: 0.99, hem: 0.11, hipEase: 0.017, legEase: 0.018, thighMinR: 0.086, ankleMinR: 0.060,
+      }), { layer: 0, fabric: 'suit' });
+      add('main', buildDrapedTorso(an, {
+        top: 1.39, hem: 0.79, ease: 0.022, drape: 0.58, flare: 0.022, vNeck: 0.15,
+      }), { layer: 1, fabric: 'suit' });
+      add('main', mergeList([shoulderYoke(0.014, true), buildSleeves(an, {
+        top: 1.358, cuff: 0.885, ease: 0.018, cuffFlare: 0.006, minR: 0.044,
+      })]), { layer: 1, fabric: 'suit' });
+      add('white', buildShirtCollar(an, 0.012), { layer: 2, fabric: 'linen' });
+      add('main', buildLapels(an, { zOff: 0.026, topY: 1.38, botY: 1.13, width: 0.036, gapTop: 0.052, gapBot: 0.015 }), { layer: 2, fabric: 'suit', hasBack: false });
+      add('trim', mergeList([
+        buildButtons(an, [1.08, 1.00], 0.028),
+        buildPocket(an, 0.045, 0.112, 0.92, 0.85, 0.030),
+        buildPocket(an, -0.112, -0.045, 0.92, 0.85, 0.030),
+      ]), { layer: 2, fabric: 'suit', hasBack: false });
+    }
   } else if (id === 'doctor') {
-    // 內搭淺色襯衫與直筒長褲（從開襟白袍正前方清楚露出）
-    add('secondary', buildDrapedTorso(an, {
-      top: 1.39, hem: 0.94, ease: 0.013, drape: 0.55, flare: 0.006,
-    }), { layer: 0, fabric: 'linen' });
-    add('secondary', buildStraightTrousers(an, {
-      waist: 0.99, hem: 0.11, hipEase: 0.017, legEase: 0.018, thighMinR: 0.085, ankleMinR: 0.060,
-    }), { layer: 0, fabric: 'drape' });
-    // 寬鬆開襟及膝醫師白袍（前開襟露出內搭，長袖）
+    if (!withGlb) {
+      add('secondary', buildDrapedTorso(an, {
+        top: 1.39, hem: 0.94, ease: 0.013, drape: 0.55, flare: 0.006,
+      }), { layer: 0, fabric: 'linen' });
+      add('secondary', buildStraightTrousers(an, {
+        waist: 0.99, hem: 0.11, hipEase: 0.017, legEase: 0.018, thighMinR: 0.085, ankleMinR: 0.060,
+      }), { layer: 0, fabric: 'suit' });
+    }
+    // 修身開襟及膝醫師白袍（合肩立體長袖，不再像寬筒帳篷）
     add('white', buildDrapedTorso(an, {
-      top: 1.392, hem: 0.52, rows: 26, ease: 0.030, drape: 0.92, flare: 0.036, openGap: 0.34,
+      top: 1.390, hem: 0.56, rows: 26, ease: 0.024, drape: 0.82, flare: 0.028, openGap: 0.34,
     }), { layer: 1, fabric: 'linen' });
-    add('white', mergeList([shoulderYoke(0.016, true), buildSleeves(an, {
-      top: 1.358, cuff: 0.885, ease: 0.022, cuffFlare: 0.008, minR: 0.048,
+    add('white', mergeList([buildFittedShell(body, an, { top: 1.394, hem: 1.24, offset: 0.019, arms: true, cuff: 1.22, scoop: true }), buildSleeves(an, {
+      top: 1.356, cuff: 0.885, ease: 0.019, cuffFlare: 0.005, minR: 0.044,
     })]), { layer: 1, fabric: 'linen' });
-    // 白袍翻領 + 胸袋 + 左右大貼袋
+    // 白袍翻領 + 胸袋 + 左右大貼袋 + 聽診器
     add('white', mergeList([
-      buildLapels(an, { zOff: 0.034, topY: 1.38, botY: 1.12, width: 0.042, gapTop: 0.058, gapBot: 0.046 }),
-      buildPocket(an, 0.065, 0.125, 1.24, 1.17, 0.036),
-      buildPocket(an, 0.072, 0.148, 0.92, 0.80, 0.040),
-      buildPocket(an, -0.148, -0.072, 0.92, 0.80, 0.040),
+      buildLapels(an, { zOff: 0.030, topY: 1.38, botY: 1.12, width: 0.038, gapTop: 0.056, gapBot: 0.044 }),
+      buildPocket(an, 0.065, 0.122, 1.24, 1.17, 0.032),
+      buildPocket(an, 0.072, 0.144, 0.92, 0.80, 0.036),
+      buildPocket(an, -0.144, -0.072, 0.92, 0.80, 0.036),
     ]), { layer: 2, fabric: 'linen', hasBack: false });
+    add('trim', buildStethoscope(an), { layer: 2, fabric: 'satin', hasBack: false });
   } else if (id === 'flight') {
-    // 優雅及膝裙（臀下微收直順有分量感）
-    add('main', buildSkirt(an, {
-      waist: 0.99, hem: 0.50, pleats: 0, ease: 0.020, flare: 0.018,
-    }), { layer: 0, fabric: 'drape' });
-    // 修身剪裁空服員外套（下擺至臀部，帶立體腰線與袖口）+ 七分／長袖
-    add('main', buildDrapedTorso(an, {
-      top: 1.39, hem: 0.84, ease: 0.020, drape: 0.48, flare: 0.020, vNeck: 0.08,
-    }), { layer: 1, fabric: 'drape' });
-    add('main', mergeList([shoulderYoke(0.014, true), buildSleeves(an, {
-      top: 1.356, cuff: 0.94, ease: 0.016, cuffFlare: 0.005, minR: 0.043,
-    })]), { layer: 1, fabric: 'drape' });
-    // 航空領巾 + 鈕扣 + 腰帶
+    if (!withGlb) {
+      add('main', buildSkirt(an, {
+        waist: 0.99, hem: 0.50, pleats: 0, ease: 0.020, flare: 0.018,
+      }), { layer: 0, fabric: 'suit' });
+      add('main', buildDrapedTorso(an, {
+        top: 1.39, hem: 0.84, ease: 0.020, drape: 0.48, flare: 0.020, vNeck: 0.08,
+      }), { layer: 1, fabric: 'suit' });
+      add('main', mergeList([shoulderYoke(0.014, true), buildSleeves(an, {
+        top: 1.356, cuff: 0.94, ease: 0.016, cuffFlare: 0.005, minR: 0.043,
+      })]), { layer: 1, fabric: 'suit' });
+      add('trim', mergeList([
+        buildButtons(an, [1.14, 1.05, 0.96], 0.026),
+        buildBand(an, 1.005, 0.975, 0.024, 56, 0.82),
+      ]), { layer: 2, fabric: 'satin', hasBack: false });
+    }
+    // 貼頸航空絲巾（與 MakeHuman CC0 套裝完美搭配）
     add('accent', buildFlightScarf(an), { layer: 2, fabric: 'satin' });
-    add('trim', mergeList([
-      buildButtons(an, [1.14, 1.05, 0.96], 0.026),
-      buildBand(an, 1.005, 0.975, 0.024, 56, 0.82),
-    ]), { layer: 2, fabric: 'satin', hasBack: false });
   } else if (id === 'yoga') {
-    // 瑜珈老師：合身但分件分明——深色高腰瑜珈褲 + 獨立厚腰頭 + 霧面長袖運動上衣 + 立體下擺滾邊
+    // 瑜珈老師：與護士截然不同的運動剪裁——無袖短版運動背心（露臂、微露腰際）+ 深炭色高腰塑型瑜珈褲
     add('secondary', buildFittedShell(body, an, {
-      top: 1.01, hem: 0.10, offset: 0.007, arms: false,
+      top: 1.045, hem: 0.095, offset: 0.0065, arms: false,
     }), { layer: 0, fabric: 'knit', hasBack: false });
-    // 高腰頭立體環帶（區分上衣與褲子，避免看起來像連身彩繪）
-    add('secondary', buildBand(an, 1.02, 0.955, 0.012, 56, 0.84), { layer: 1, fabric: 'knit', hasBack: false });
-    // 運動上衣（微微包覆至腰線上方，帶立體下擺邊與領口邊）
+    // 高腰寬版塑型腰頭
+    add('secondary', buildBand(an, 1.052, 0.992, 0.010, 56, 0.82), { layer: 1, fabric: 'knit', hasBack: false });
+    // 無袖短版運動上衣（大方領口、美背肩帶、下擺止於腰線上方，與長袖/短袖寬鬆刷手服完全不同）
     add('main', buildFittedShell(body, an, {
-      top: 1.385, hem: 0.955, offset: 0.010, arms: true, cuff: 0.885, scoop: true,
+      top: 1.385, hem: 1.095, offset: 0.008, arms: false, scoop: true, tankCut: true,
     }), { layer: 1, fabric: 'knit', hasBack: false });
-    add('trim', buildBand(an, 0.975, 0.945, 0.015, 56, 0.92), { layer: 2, fabric: 'knit', hasBack: false });
+    // 運動下擺鬆緊收口帶
+    add('trim', buildBand(an, 1.112, 1.088, 0.012, 56, 0.88), { layer: 2, fabric: 'knit', hasBack: false });
   }
 
   return pieces;
