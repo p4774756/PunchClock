@@ -1595,3 +1595,46 @@ button.mer-qg-yt { font-family: inherit; font-size: inherit; line-height: inheri
   }
   .mer-3d-style-card { min-height: 64px; }
 }
+
+/* ── 右側浮動鍵的面板改開在按鍵旁，避免視線左右跳 ── */
+@media (min-width: 760px) {
+  .mer-3d-stage .mer-3d-pose-panel {
+    left: auto;
+    right: 3.85rem;
+    max-width: min(360px, calc(100% - 4.6rem));
+  }
+  /* 穴位資訊卡原本在右上，面板打開時先移到左下，避免互相遮住 */
+  .mer-3d-stage:has([data-mer-3d-view-panel]:not([hidden])) .mer-3d-card,
+  .mer-3d-stage:has([data-mer-3d-layers-panel]:not([hidden])) .mer-3d-card,
+  .mer-3d-stage:has([data-mer-3d-pose-panel]:not([hidden])) .mer-3d-card,
+  .mer-3d-stage:has([data-mer-3d-outfit-panel]:not([hidden])) .mer-3d-card {
+    right: auto;
+    left: 0.65rem;
+    top: auto;
+    bottom: 0.65rem;
+  }
+  .mer-3d-stage:has([data-mer-3d-view-panel]:not([hidden])) .mer-3d-edge-rail,
+  .mer-3d-stage:has([data-mer-3d-layers-panel]:not([hidden])) .mer-3d-edge-rail,
+  .mer-3d-stage:has([data-mer-3d-pose-panel]:not([hidden])) .mer-3d-edge-rail,
+  .mer-3d-stage:has([data-mer-3d-outfit-panel]:not([hidden])) .mer-3d-edge-rail {
+    visibility: visible;
+  }
+}
+@media (max-width: 759px) {
+  .mer-3d-stage .mer-3d-pose-panel {
+    top: auto;
+    bottom: 0.35rem;
+    left: 0.35rem;
+    right: 0.35rem;
+    max-width: none;
+    max-height: min(72vh, 560px);
+    overflow-y: auto;
+    border-radius: 14px 14px 10px 10px;
+  }
+  .mer-3d-stage:has([data-mer-3d-view-panel]:not([hidden])) .mer-3d-card,
+  .mer-3d-stage:has([data-mer-3d-layers-panel]:not([hidden])) .mer-3d-card,
+  .mer-3d-stage:has([data-mer-3d-pose-panel]:not([hidden])) .mer-3d-card,
+  .mer-3d-stage:has([data-mer-3d-outfit-panel]:not([hidden])) .mer-3d-card {
+    visibility: hidden;
+  }
+}
