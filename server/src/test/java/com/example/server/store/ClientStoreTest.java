@@ -376,6 +376,14 @@ public class ClientStoreTest {
         heartbeat(existing, taskWithLastResult("SCHEDULED", "SUCCESS",
                 "[成功] 執行成功！(觸發: 2026-12-17 09:26:15, 完成: 2026-12-17 09:26:36, 耗時: 21.5秒)"));
         assertEquals(eventTexts(existing).toString(), 0, countResultReports(existing));
+        assertEquals(eventTexts(existing).toString(), 0, eventTexts(existing).size());
+
+        // 基準之後才新增的任務，仍記錄第一次上報
+        Map<String, Object> added = new LinkedHashMap<>(taskWithLastResult("SCHEDULED", null, null));
+        added.put("id", "another");
+        store.logTaskTransitions(existing, List.of(
+                ((List<Map<String, Object>>) existing.get("tasks")).get(0), added));
+        assertEquals(eventTexts(existing).toString(), 1, eventTexts(existing).size());
         assertTrue(eventTexts(existing).toString(), eventTexts(existing).get(0).contains("上報狀態"));
     }
 

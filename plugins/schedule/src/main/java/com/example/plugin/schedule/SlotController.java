@@ -61,7 +61,9 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
     private Timer slotNameSavedTimer;
 
     // ---- #1717 單次模式 ----
-    private static final String ONCE_EXPIRED_MESSAGE = "單次已過期，未執行";
+    private static final String ONCE_EXPIRED_MESSAGE = "已錯過，未執行";
+    private static final String LEGACY_ONCE_EXPIRED_MESSAGE = "單次已過期，未執行";
+    private static final String DISABLED_PAST_MESSAGE = "未啟用（時間已過），不會執行";
     private final Clock clock;
     private final Path onceFile;
     private SlotOnce once = new SlotOnce();
@@ -362,6 +364,11 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         SwingUtilities.invokeLater(() -> {
             pruneExpiredSkipDates();
             refreshSkipDatesButton();
+            if (config != null && config.workIn != null
+                    && normalizeDisabledDaily(schedulerService.getTask(WorkSlot.Kind.WORK_IN.id), config.workIn)) {
+                persistTasks();
+                heartbeatService.sendHeartbeat(appendLog, null);
+            }
             refreshCard(slotRefs.workIn, WorkSlot.Kind.WORK_IN);
             refreshOnceCard();
             updateShopStrip();
@@ -719,6 +726,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
                 schedulerService.cancelTask(kind.id, "槽位已停用");
                 task.setResultMessage("槽位已停用");
             }
+            normalizeDisabledDaily(task, slot);
             if (logChanges) {
                 appendLog.accept("[停用] 【" + slotLabel(kind) + "】已停用，工作已取消");
             }
@@ -2245,6 +2253,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
                 schedulerService.stopTimer(ONCE_TASK_ID);
                 task.setStatus(TaskStatus.PENDING);
             }
+            normalizeDisabledOnce(task, true);
             return;
         }
         LocalDateTime nowTime = now();
@@ -2355,6 +2364,18 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
                 task.setLastResultMessage("");
                 cleared = true;
             }
+            if (task.getStatus() == TaskStatus.PENDING || task.getStatus() == null) {
+                // 尚未重新啟用：清掉上一次排程的時間，新選的設定只留在 schedule-once.json，
+                // 勾選「啟用」時才由 scheduleOnce 寫入並排程。
+                if (task.getTargetTime() != null || task.hasComputedSchedule()) {
+                    clearOnceTaskTime(task);
+                    cleared = true;
+                }
+                if (DISABLED_PAST_MESSAGE.equals(task.getResultMessage())) {
+                    task.setResultMessage("");
+                    cleared = true;
+                }
+            }
         }
         if (notBlank(once.lastStatus()) || notBlank(once.lastMessage()) || notBlank(once.lastTrigger())) {
             once.setLast("", "", "");
@@ -2363,8 +2384,78 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         }
         if (cleared) {
             persistTasks();
+            heartbeatService.sendHeartbeat(appendLog, null);
         }
         return cleared;
+    }
+
+    /** 每日排程停用、且仍是待命：時間已過就說明未啟用。 */
+    private boolean normalizeDisabledDaily(CheckInTask task, SlotSettings slot) {
+        if (task == null || slot == null || slot.enabled || task.getStatus() != TaskStatus.PENDING) {
+            return false;
+        }
+        LocalDateTime planned = task.getActualTriggerTime();
+        String current = task.getResultMessage() == null ? "" : task.getResultMessage();
+        if (planned != null && !planned.isAfter(now()) && current.isEmpty()) {
+            task.setResultMessage(DISABLED_PAST_MESSAGE);
+            return true;
+        }
+        return false;
+    }
+
+    private static void clearOnceTaskTime(CheckInTask task) {
+        task.setTargetTime(null);
+        task.setActualTriggerTime(null);
+        task.setRandomOffsetSeconds(0);
+    }
+
+    /**
+     * 單次排程未啟用時同步網頁看到的說明。只使用既有狀態：
+     * 停用中的 PENDING 說明為「未啟用」；舊版留下的過期紀錄改成「已錯過，未執行」。
+     */
+    private boolean normalizeDisabledOnce(CheckInTask task, boolean startup) {
+        if (task == null || once.isEnabled()) {
+            return false;
+        }
+        boolean changed = false;
+        if (task.getStatus() == TaskStatus.CANCELLED && LEGACY_ONCE_EXPIRED_MESSAGE.equals(task.getResultMessage())) {
+            task.setStatus(TaskStatus.CANCELLED);
+            task.setResultMessage(ONCE_EXPIRED_MESSAGE);
+            changed = true;
+        }
+        if (LEGACY_ONCE_EXPIRED_MESSAGE.equals(once.lastMessage())) {
+            once.setLast(once.lastStatus(), ONCE_EXPIRED_MESSAGE, once.lastTrigger());
+            changed = true;
+        }
+        if (task.getStatus() != TaskStatus.PENDING) {
+            return changed;
+        }
+        LocalDateTime target = task.getTargetTime();
+        if (startup && target != null && once.date() != null) {
+            LocalDateTime selected = once.date().atTime(once.hour(), once.minute());
+            // 舊版清除結果後仍留著上次時間；與目前選的設定不同，代表只是尚未啟用的草稿
+            if (!target.equals(selected)) {
+                clearOnceTaskTime(task);
+                changed = true;
+            }
+        }
+        LocalDateTime planned = task.getActualTriggerTime();
+        if (planned == null) {
+            if (DISABLED_PAST_MESSAGE.equals(task.getResultMessage())) {
+                task.setResultMessage("");
+                changed = true;
+            }
+            return changed;
+        }
+        String wanted = !planned.isAfter(now()) ? DISABLED_PAST_MESSAGE : "";
+        String current = task.getResultMessage() == null ? "" : task.getResultMessage();
+        // 剛在畫面上清除結果時可保留空白說明；時間已過或啟動還原時一定要說明未啟用。
+        if (!current.equals(wanted)
+                && (current.isEmpty() || current.equals(DISABLED_PAST_MESSAGE))) {
+            task.setResultMessage(wanted);
+            changed = true;
+        }
+        return changed;
     }
 
     private static boolean notBlank(String value) {
@@ -2475,6 +2566,9 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         CheckInTask task = schedulerService.getTask(ONCE_TASK_ID);
         if (expireOnceIfMissed()) {
             task = schedulerService.getTask(ONCE_TASK_ID);
+        } else if (!once.isEnabled() && task != null && normalizeDisabledOnce(task, false)) {
+            persistTasks();
+            heartbeatService.sendHeartbeat(appendLog, null);
         }
         if (!once.isEnabled() && !once.isDateManual() && !dateInvalid && !dateField.isFocusOwner()) {
             setOnceAutoDate(SlotOnce.defaultDate(once.hour(), once.minute(), now()));

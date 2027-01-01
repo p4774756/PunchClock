@@ -274,4 +274,93 @@ public class OnceStaleStatusTest {
         assertEquals("清掉之後重啟也不能把舊成功帶回來", TaskStatus.PENDING, task().getStatus());
         assertFalse(resultText(), resultText().contains("單次已完成"));
     }
+
+    @Test
+    public void editingDisabledOnceRemovesPreviousPlannedTime() throws Exception {
+        runOnceSuccessfully();
+        edt(() -> controller.dateFieldForTests().setText("2090-01-05"));
+        assertEquals(TaskStatus.PENDING, task().getStatus());
+        org.junit.Assert.assertNull(task().getTargetTime());
+        org.junit.Assert.assertNull(task().getActualTriggerTime());
+        assertFalse(task().hasComputedSchedule());
+
+        scheduler.shutdown();
+        scheduler = new SchedulerService();
+        build();
+        edt(() -> controller.initializeFromPersistence());
+        org.junit.Assert.assertNull(task().getTargetTime());
+        assertEquals(TaskStatus.PENDING, task().getStatus());
+
+        edt(() -> {
+            controller.dateFieldForTests().setText("2090-01-05");
+            onceEnabled().doClick();
+        });
+        assertEquals(TaskStatus.SCHEDULED, task().getStatus());
+        assertEquals(LocalDateTime.of(2090, 1, 5, 10, 0), task().getTargetTime());
+    }
+
+    @Test
+    public void disabledPendingPastOnceReportsDisabled() throws Exception {
+        runOnceSuccessfully();
+        edt(() -> onceEnabled().doClick()); // 時間已過，啟用被退回並清除
+        saveLegacyOnce(LocalDateTime.of(2090, 1, 1, 10, 0), TaskStatus.PENDING, "");
+        restartFromSaved();
+        assertEquals(TaskStatus.PENDING, task().getStatus());
+        assertEquals("未啟用（時間已過），不會執行", task().getResultMessage());
+        assertEquals(LocalDateTime.of(2090, 1, 1, 10, 0), task().getTargetTime());
+    }
+
+    @Test
+    public void startupRemovesOldTimeLeftByPreviousPluginAfterEdit() throws Exception {
+        runOnceSuccessfully();
+        edt(() -> controller.dateFieldForTests().setText("2090-01-05"));
+        saveLegacyOnce(LocalDateTime.of(2090, 1, 1, 10, 0), TaskStatus.PENDING, "");
+        restartFromSaved();
+        assertEquals(TaskStatus.PENDING, task().getStatus());
+        org.junit.Assert.assertNull(task().getTargetTime());
+        org.junit.Assert.assertNull(task().getActualTriggerTime());
+    }
+
+    @Test
+    public void missedOnceAndLegacyMissedOnceReportMissed() throws Exception {
+        runOnceSuccessfully();
+        saveLegacyOnce(LocalDateTime.of(2090, 1, 1, 10, 0), TaskStatus.CANCELLED, "單次已過期，未執行");
+        restartFromSaved();
+        assertEquals(TaskStatus.CANCELLED, task().getStatus());
+        assertEquals("已錯過，未執行", task().getResultMessage());
+
+        edt(() -> {
+            controller.dateFieldForTests().setText("2090-01-03");
+            controller.oncePanelForTests().hourCombo.setSelectedIndex(10);
+        });
+        edt(() -> onceEnabled().doClick());
+        assertEquals(TaskStatus.SCHEDULED, task().getStatus());
+        clock.advance(Duration.ofDays(3));
+        edt(() -> controller.refreshSlotCards());
+        assertEquals(TaskStatus.CANCELLED, task().getStatus());
+        assertEquals("已錯過，未執行", task().getResultMessage());
+        assertFalse(SlotOnce.load(onceFile).isEnabled());
+    }
+
+    private void saveLegacyOnce(LocalDateTime time, TaskStatus status, String message) throws Exception {
+        edt(() -> {
+            CheckInTask t = task();
+            t.setTargetTime(time);
+            t.setActualTriggerTime(time);
+            t.setStatus(status);
+            t.setResultMessage(message);
+            t.setLastResultStatus(null);
+            t.setLastResultMessage("");
+            controller.persistTasks();
+        });
+    }
+
+    private void restartFromSaved() throws Exception {
+        scheduler.shutdown();
+        scheduler = new SchedulerService();
+        build();
+        edt(() -> controller.initializeFromPersistence());
+        edt(() -> controller.refreshSlotCards());
+    }
+
 }

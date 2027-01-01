@@ -209,7 +209,7 @@ public class DualScheduleTest {
         flush();
         assertEquals(0, engineRuns.get());
         assertEquals(TaskStatus.CANCELLED, onceTask().getStatus());
-        assertEquals("單次已過期，未執行", onceTask().getResultMessage());
+        assertEquals("已錯過，未執行", onceTask().getResultMessage());
         assertFalse(once().enabledCheckBox.isSelected());
         assertFalse(SlotOnce.load(onceFile).isEnabled());
         assertTrue("每日仍啟用", config.workIn.enabled);
@@ -223,7 +223,7 @@ public class DualScheduleTest {
         controller.executeCheckInForTask(onceTask(), null);
         flush();
         assertEquals(0, engineRuns.get());
-        assertEquals("單次已過期，未執行", onceTask().getResultMessage());
+        assertEquals("已錯過，未執行", onceTask().getResultMessage());
         assertFalse(once().enabledCheckBox.isSelected());
         assertTrue(config.workIn.enabled);
         assertEquals(TaskStatus.SCHEDULED, daily().getStatus());
