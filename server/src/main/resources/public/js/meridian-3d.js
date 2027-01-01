@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
+import { buildGarmentGeometry } from './meridian-garments.js';
 
 const MODEL_URL = '/meridian-data/model/meridian-white-bikini-v19.glb';
 // gzip 傳輸常沒有 Content-Length（或只給壓縮後大小），瀏覽器收到的是解壓後的位元組，因此以已知的原始大小為準。
@@ -2598,6 +2599,24 @@ export function createMeridian3DViewer(opts) {
   /** 只顯示目前選擇的內衣褲造型；運動款與平口抹胸不顯示透明肩帶與金屬扣。 */
   function applyUnderwearVisibility() {
     for (const um of underwearMeshes) {
+      if (((um.userData && um.userData.underwearStyle) || 'classic') === underwearStyle && !um.userData.garmentRefitChecked) {
+        um.userData.garmentRefitChecked = true;
+        const name = (um.name + ' ' + (um.parent ? um.parent.name : '')).toLowerCase();
+        const match = UNDERWEAR_STYLE_MESH.exec(name);
+        const style = um.userData.underwearStyle || 'classic';
+        const kind = match && (match[1] === 'bottom' ? style + '-bottom' : (style === 'sport' ? 'sport-top' : null));
+        const body = bodyMeshes[0];
+        if (kind && body && um.isSkinnedMesh && body.skeleton && um.skeleton
+            && um.skeleton.bones.length === body.skeleton.bones.length
+            && um.skeleton.bones.every((bone, i) => bone === body.skeleton.bones[i])
+            && um.bindMatrix.equals(body.bindMatrix)) {
+          const geometry = buildGarmentGeometry(body, kind);
+          if (geometry) {
+            um.geometry.dispose();
+            um.geometry = geometry;
+          }
+        }
+      }
       um.visible = ((um.userData && um.userData.underwearStyle) || 'classic') === underwearStyle;
       if (anatomyActive) um.visible = false;
     }

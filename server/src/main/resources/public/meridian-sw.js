@@ -16,6 +16,7 @@ const PRECACHE = [
   JS_BASE + '/meridian-stale-module.js',
   JS_BASE + '/meridian-qigong-glossary.js',
   JS_BASE + '/meridian-3d.js',
+  JS_BASE + '/meridian-garments.js',
   JS_BASE + '/vendor/three.module.min.js',
   JS_BASE + '/vendor/GLTFLoader.js',
   JS_BASE + '/vendor/BufferGeometryUtils.js',
@@ -88,6 +89,7 @@ self.addEventListener('fetch', (event) => {
       || url.pathname === JS_BASE + '/meridian-stale-module.js'
       || url.pathname === JS_BASE + '/meridian-qigong-glossary.js'
       || url.pathname === JS_BASE + '/meridian-3d.js'
+      || url.pathname === JS_BASE + '/meridian-garments.js'
       || url.pathname.startsWith(JS_BASE + '/vendor/')) {
     event.respondWith(cacheFirst(req));
   }
