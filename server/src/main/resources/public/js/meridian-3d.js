@@ -2,7 +2,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 import { buildGarmentGeometry } from './meridian-garments.js';
-import { buildOccupationPieces, normalizeOccupation, occupationOf, occupationColorHex, normalizeOccupationColor, DEFAULT_OCCUPATION, OCCUPATION_OUTFITS } from './meridian-outfits.js';
+import { buildOccupationPieces, normalizeOccupation, occupationOf, occupationColorHex, normalizeOccupationColor, DEFAULT_OCCUPATION, OCCUPATION_OUTFITS, OCCUPATION_GLB_CONFIG } from './meridian-outfits.js';
 
 const MODEL_URL = '/meridian-data/model/meridian-white-bikini-v19.glb';
 // gzip 傳輸常沒有 Content-Length（或只給壓縮後大小），瀏覽器收到的是解壓後的位元組，因此以已知的原始大小為準。
@@ -484,6 +484,28 @@ function cachedTex(key, build) {
 }
 
 /** 外罩布料法線：洋裝細緻垂墜紋、襯衫平織亞麻、針織裙直向羅紋、絲緞裹裙極細緞面。 */
+
+const phTexLoader = new THREE.TextureLoader();
+const phFabricNorCache = new Map();
+const PH_FABRIC_URL = {
+  knit: '/meridian-data/textures/fabric-knit-nor.webp',
+  suit: '/meridian-data/textures/fabric-wool-nor.webp',
+  drape: '/meridian-data/textures/fabric-suit-nor.webp',
+  linen: '/meridian-data/textures/fabric-knit-nor.webp',
+  cotton: '/meridian-data/textures/fabric-knit-nor.webp',
+  satin: '/meridian-data/textures/fabric-satin-nor.webp',
+};
+function occupationNormalTexture(kind) {
+  const url = PH_FABRIC_URL[kind] || PH_FABRIC_URL.linen;
+  if (!phFabricNorCache.has(url)) {
+    const tex = phTexLoader.load(url);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(7, 7);
+    phFabricNorCache.set(url, tex);
+  }
+  return phFabricNorCache.get(url);
+}
+
 function coverupNormalTexture(kind) {
   return cachedTex('cover-' + kind, () => {
     const s = 256;
@@ -861,6 +883,7 @@ export function createMeridian3DViewer(opts) {
     const opChanged = Math.abs(nextOp - coverupOpacity) > 1e-4;
     coverupOpacity = nextOp;
     ensureOccupationMeshes();
+    loadOccupationGlb(activeOutfit);
     syncCoverupVisibility();
     applyOccupationColors();
     if (opChanged && typeof onOpacityChange === 'function') onOpacityChange(effectiveCoverupOpacity());
@@ -881,7 +904,7 @@ export function createMeridian3DViewer(opts) {
       sheen: isSatin ? 0.35 : (isKnit ? 0.22 : 0.28),
       sheenRoughness: isSatin ? 0.45 : 0.78,
       sheenColor: new THREE.Color(white ? '#ffffff' : '#e6e0d8'),
-      normalMap: coverupNormalTexture(fabric || 'linen'),
+      normalMap: occupationNormalTexture(fabric || 'linen'),
       normalScale: new THREE.Vector2(isBack ? 0.15 : 0.42, isBack ? 0.15 : 0.42),
       vertexColors: true,
       side: isBack ? THREE.BackSide : THREE.FrontSide,
@@ -891,6 +914,86 @@ export function createMeridian3DViewer(opts) {
       envMapIntensity: 0.22,
     });
     return mat;
+  }
+
+
+  const occupationGlbCache = new Map(); // url -> Promise<Array<pieceDef>>
+  const occupationGlbApplied = new Set(); // outfitId
+
+  function loadGlbPieces(url) {
+    if (!occupationGlbCache.has(url)) {
+      occupationGlbCache.set(url, new Promise((resolve) => {
+        const loader = new GLTFLoader();
+        loader.load(url, (gltf) => {
+          const list = [];
+          gltf.scene.traverse((obj) => {
+            if (!obj.isMesh || !obj.geometry) return;
+            const ex = (obj.userData && obj.userData.role) ? obj.userData : (obj.geometry.userData || {});
+            list.push({
+              name: obj.name || 'garment',
+              role: ex.role || 'main',
+              layer: ex.layer == null ? 1 : ex.layer,
+              fabric: ex.fabric || 'suit',
+              hasBack: ex.hasBack !== false,
+              geometry: obj.geometry,
+            });
+          });
+          resolve(list);
+        }, undefined, () => resolve([]));
+      }));
+    }
+    return occupationGlbCache.get(url);
+  }
+
+  function addOccupationPieceMeshes(body, outfitId, pieces, tag) {
+    for (const piece of pieces) {
+      const layer = piece.layer == null ? 1 : piece.layer;
+      const passes = piece.hasBack === false ? [false] : [true, false];
+      for (const isBack of passes) {
+        const mesh = new THREE.SkinnedMesh(piece.geometry, occupationMaterial(piece.role, piece.fabric, isBack));
+        mesh.name = 'occupation_' + outfitId + '_' + piece.role + (isBack ? '_in' : '');
+        mesh.frustumCulled = false;
+        mesh.renderOrder = isBack ? (1 + Math.min(layer, 1)) : (3 + layer);
+        mesh.userData = { outfitId, role: piece.role, isBack, source: tag };
+        mesh.bind(body.skeleton, body.bindMatrix);
+        mesh.position.copy(body.position);
+        mesh.quaternion.copy(body.quaternion);
+        mesh.scale.copy(body.scale);
+        (body.parent || model).add(mesh);
+        occupationMeshes.push(mesh);
+      }
+    }
+  }
+
+  function loadOccupationGlb(outfitId) {
+    const id = normalizeOccupation(outfitId);
+    if (occupationGlbApplied.has(id)) return;
+    const cfg = OCCUPATION_GLB_CONFIG[id];
+    if (!cfg || !cfg.length) { occupationGlbApplied.add(id); return; }
+    const body = bodyMeshes[0];
+    if (!body || !body.isSkinnedMesh || !body.skeleton) return;
+    occupationGlbApplied.add(id);
+    Promise.all(cfg.map((entry) => loadGlbPieces(entry.url).then((list) =>
+      list.map((p) => entry.roleOverride ? { ...p, role: entry.roleOverride } : p)
+    ))).then((groups) => {
+      const glbPieces = groups.flat();
+      if (!glbPieces.length) return;
+      // 移除該職業原本的純程序式退路衣片，改掛 CC0 3D 服裝 + 互補配件
+      for (let i = occupationMeshes.length - 1; i >= 0; i--) {
+        const m = occupationMeshes[i];
+        if (m.userData && m.userData.outfitId === id) {
+          if (m.parent) m.parent.remove(m);
+          if (m.material) m.material.dispose();
+          occupationMeshes.splice(i, 1);
+        }
+      }
+      addOccupationPieceMeshes(body, id, glbPieces, 'glb');
+      const overlays = buildOccupationPieces(body, id, { withGlb: true });
+      addOccupationPieceMeshes(body, id, overlays, 'overlay');
+      syncCoverupVisibility();
+      applyOccupationColors();
+      renderOnce();
+    });
   }
 
   function ensureOccupationMeshes() {
@@ -919,6 +1022,7 @@ export function createMeridian3DViewer(opts) {
         }
       }
     }
+    loadOccupationGlb(activeOutfit);
   }
 
   function applyOccupationColors() {
@@ -933,16 +1037,19 @@ export function createMeridian3DViewer(opts) {
         else col.set('#f5f3ee');
       } else if (role === 'accent') {
         if (activeOutfit === 'student') col.set('#8f283a');
-        else if (activeOutfit === 'flight') col.set('#c85264');
+        else if (activeOutfit === 'flight') col.set('#c84458');
+        else if (activeOutfit === 'office') col.set('#6d2b3a');
+        else if (activeOutfit === 'nurse') col.set('#eef5fb');
         else col.copy(base);
       } else if (role === 'secondary') {
-        if (activeOutfit === 'doctor') col.set('#8ca6bf');
-        else if (activeOutfit === 'yoga') col.copy(base).multiplyScalar(0.54);
+        if (activeOutfit === 'doctor') col.set('#86a4c2');
+        else if (activeOutfit === 'yoga') col.set('#2c303a').lerp(base, 0.14);
         else if (activeOutfit === 'nurse') col.copy(base).multiplyScalar(0.86);
-        else if (activeOutfit === 'office') col.copy(base).multiplyScalar(0.82);
+        else if (activeOutfit === 'office') col.copy(base).multiplyScalar(0.80);
         else col.copy(base);
       } else if (role === 'trim') {
-        col.copy(base).multiplyScalar(0.76);
+        if (activeOutfit === 'doctor') col.set('#2b303a');
+        else col.copy(base).multiplyScalar(0.72);
       } else {
         col.copy(base);
       }
