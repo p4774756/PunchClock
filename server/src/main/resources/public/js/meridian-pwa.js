@@ -2133,8 +2133,8 @@ function mount(doc, win) {
     }
     const panel = posePanel3d.getBoundingClientRect();
     const host = host3d ? host3d.getBoundingClientRect() : panel;
-    const inset = Math.max(0, Math.round(panel.bottom - host.top + 8));
-    viewer3d.setPosePanelInset(inset);
+    // 姿勢面板已改到右側或底部，不再從上方蓋住模特兒，不必再把畫面往下推。
+    viewer3d.setPosePanelInset(0);
   }
 
   function updateOpacityUI(pct) {
