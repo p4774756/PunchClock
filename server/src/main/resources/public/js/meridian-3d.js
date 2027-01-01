@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
+import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 
 const MODEL_URL = '/meridian-data/model/meridian-white-bikini-v19.glb';
 const COORDS_URL = '/meridian-data/acupoints-3d.json';
@@ -123,6 +124,9 @@ const REGION_PRESETS = {
 const DEFAULT_MERIDIAN_COLOR = '#f5d061';
 const DOT_SURFACE_OFFSET = 0.0036;
 const LINE_SURFACE_OFFSET = 0.0052;
+const OPP_SUFFIX = '@opp';
+const OVERVIEW_RADIUS = 0.0017;
+const OVERVIEW_EXTRA_RADIUS = 0.0010;
 const HIT_RADIUS = 0.0155;
 
 function hexColor(s, fallback = DEFAULT_MERIDIAN_COLOR) {
@@ -597,6 +601,8 @@ export function createMeridian3DViewer(opts) {
   let merColorMap = new Map();
   let merPathMap = new Map();
   let merCodeSetMap = new Map();
+  let overviewWaitingAccel = false;
+  let merExtraSet = new Set(); // 奇經八脈中的衝、帶、陰維、陽維、陰蹺、陽蹺
   let markers = []; // { code, meridianId, side, pos, normal, mesh, hitMesh }
   let markerGroup = null;
   let lineGroup = null;
@@ -1437,8 +1443,9 @@ export function createMeridian3DViewer(opts) {
       merPathMap.set(m.id, m.paths || []);
       const codeSet = new Set(Array.isArray(m.codes) ? m.codes : []);
       for (const path of m.paths || []) {
-        for (const c of path) codeSet.add(c);
+        for (const c of path) codeSet.add(pathNodeCode(c));
       }
+      if (m.extraordinary) merExtraSet.add(m.id);
       merCodeSetMap.set(m.id, codeSet);
     }
     merColorMap.set('EX', DEFAULT_MERIDIAN_COLOR);
@@ -1493,7 +1500,8 @@ export function createMeridian3DViewer(opts) {
     const guideSeen = new Set();
     for (const m of coordsData.meridians || []) {
       for (const path of m.paths || []) {
-        for (const code of path) {
+        for (const rawCode of path) {
+          const code = pathNodeCode(rawCode);
           if (byCode.has(code) || guideSeen.has(code)) continue;
           guideSeen.add(code);
           const bindArr = skinBindData && skinBindData.bindings && skinBindData.bindings[code];
@@ -1905,45 +1913,50 @@ export function createMeridian3DViewer(opts) {
     return out;
   }
 
-  function rebuildMeridianLines(meridianId) {
-    if (!lineGroup) return;
-    const key = (!meridianId || meridianId === 'all' || meridianId === 'EX') ? '' : meridianId;
-    if (key === renderedLineMeridian) return;
-    if (renderedLineMeridian && meridianLineCache.has(renderedLineMeridian)) {
-      meridianLineCache.get(renderedLineMeridian).visible = false;
-    }
-    renderedLineMeridian = key;
-    if (!key) return;
-    const cached = meridianLineCache.get(key);
-    if (cached) {
-      cached.visible = true;
-      return;
-    }
-    const paths = merPathMap.get(key);
-    if (!paths || !paths.length) return;
-    const col = hexColor(merColorMap.get(key));
-    const grp = new THREE.Group();
+  /**
+   * 路線節點可寫成「LI20@opp」：表示取該節點「另一側」的位置（左右互換）。
+   * 用於大腸經「交人中，左之右，右之左」：經過人中（GV26）後接到對側迎香。
+   */
+  function pathNodeCode(raw) {
+    const s = String(raw == null ? '' : raw);
+    return s.endsWith(OPP_SUFFIX) ? s.slice(0, -OPP_SUFFIX.length) : s;
+  }
 
+  function pathNodeMarker(liveByCode, raw, side) {
+    const s = String(raw == null ? '' : raw);
+    const opp = s.endsWith(OPP_SUFFIX);
+    const arr = liveByCode.get(opp ? s.slice(0, -OPP_SUFFIX.length) : s);
+    if (!arr || !arr.length) return null;
+    let idx = side;
+    if (opp && arr.length > 1) idx = side === 0 ? 1 : 0;
+    return arr[Math.min(idx, arr.length - 1)] || null;
+  }
+
+  function collectLiveByCode() {
     const liveByCode = new Map();
     for (const mk of markers) {
       let arr = liveByCode.get(mk.code);
       if (!arr) { arr = []; liveByCode.set(mk.code, arr); }
       arr[mk.side] = mk;
     }
+    return liveByCode;
+  }
 
+  /** 建立某條經絡（左右兩側、含分支）的貼膚管線幾何，回傳 TubeGeometry 陣列。 */
+  function buildMeridianTubeGeometries(key, liveByCode, radius) {
+    const out = [];
+    const paths = merPathMap.get(key);
+    if (!paths || !paths.length) return out;
     for (const path of paths) {
       const maxSides = path.reduce((mx, c) => {
-        const arr = liveByCode.get(c);
+        const arr = liveByCode.get(pathNodeCode(c));
         return arr ? Math.max(mx, arr.length) : mx;
       }, 1);
       for (let side = 0; side < maxSides; side++) {
         const curvePts = [];
         for (let k = 1; k < path.length; k++) {
-          const maArr = liveByCode.get(path[k - 1]);
-          const mbArr = liveByCode.get(path[k]);
-          if (!maArr || !mbArr) continue;
-          const ma = maArr[Math.min(side, maArr.length - 1)];
-          const mb = mbArr[Math.min(side, mbArr.length - 1)];
+          const ma = pathNodeMarker(liveByCode, path[k - 1], side);
+          const mb = pathNodeMarker(liveByCode, path[k], side);
           if (!ma || !mb) continue;
           const a = ma.surface.clone();
           const na = ma.normal.clone().normalize();
@@ -1956,17 +1969,128 @@ export function createMeridian3DViewer(opts) {
         }
         if (curvePts.length < 2) continue;
         const curve = new THREE.CatmullRomCurve3(curvePts, false, 'centripetal', 0.35);
-        const tubeGeo = new THREE.TubeGeometry(curve, Math.max(20, curvePts.length * 2), 0.0022, 6, false);
-        const tubeMat = new THREE.MeshBasicMaterial({
-          color: col,
-          transparent: true,
-          opacity: 0.92,
-          depthWrite: false,
-        });
-        const tube = new THREE.Mesh(tubeGeo, tubeMat);
-        tube.renderOrder = 9;
-        grp.add(tube);
+        out.push(new THREE.TubeGeometry(curve, Math.max(20, curvePts.length * 2), radius, 6, false));
       }
+    }
+    return out;
+  }
+
+  function buildSingleMeridianLines(key) {
+    const col = hexColor(merColorMap.get(key));
+    const grp = new THREE.Group();
+    const liveByCode = collectLiveByCode();
+    for (const tubeGeo of buildMeridianTubeGeometries(key, liveByCode, 0.0022)) {
+      const tubeMat = new THREE.MeshBasicMaterial({
+        color: col,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+      });
+      const tube = new THREE.Mesh(tubeGeo, tubeMat);
+      tube.renderOrder = 9;
+      grp.add(tube);
+    }
+    return grp;
+  }
+
+  /**
+   * 「全部經絡」總覽：畫出十二正經＋任督的路線（各自顏色），
+   * 六條奇經（衝、帶、陰維、陽維、陰蹺、陽蹺）以較細、較淡的線一併畫出，避免蓋過正經。
+   * 同類型的管線合併成一個 mesh（頂點色），手機上也只有兩個 draw call。
+   */
+  function buildOverviewLines() {
+    const grp = new THREE.Group();
+    grp.name = 'meridian-overview-lines';
+    const liveByCode = collectLiveByCode();
+    const buckets = { regular: [], extra: [] };
+    for (const key of merPathMap.keys()) {
+      const extra = merExtraSet.has(key);
+      const col = new THREE.Color(hexColor(merColorMap.get(key)));
+      const geos = buildMeridianTubeGeometries(key, liveByCode, extra ? OVERVIEW_EXTRA_RADIUS : OVERVIEW_RADIUS);
+      const cleaned = [];
+      for (const g of geos) {
+        if (g.index) {
+          const ni = g.toNonIndexed();
+          g.dispose();
+          cleaned.push(ni);
+        } else cleaned.push(g);
+      }
+      for (const g of cleaned) {
+        const n = g.attributes.position.count;
+        const colors = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) {
+          colors[i * 3] = col.r; colors[i * 3 + 1] = col.g; colors[i * 3 + 2] = col.b;
+        }
+        g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        g.deleteAttribute('uv');
+        g.deleteAttribute('normal');
+        buckets[extra ? 'extra' : 'regular'].push(g);
+      }
+    }
+    for (const kind of ['extra', 'regular']) {
+      const list = buckets[kind];
+      if (!list.length) continue;
+      const merged = mergeGeometries(list, false);
+      for (const g of list) g.dispose();
+      if (!merged) continue;
+      const mat = new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: kind === 'extra' ? 0.42 : 0.9,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(merged, mat);
+      mesh.renderOrder = kind === 'extra' ? 8 : 9;
+      mesh.name = 'overview-' + kind;
+      mesh.userData = {
+        meridianIds: [...merPathMap.keys()].filter((k) => merExtraSet.has(k) === (kind === 'extra') && (merPathMap.get(k) || []).length),
+      };
+      grp.add(mesh);
+    }
+    return grp;
+  }
+
+  function lineCacheKey(meridianId) {
+    if (!meridianId || meridianId === 'EX') return '';
+    if (meridianId === 'all') return 'all';
+    return meridianId;
+  }
+
+  function rebuildMeridianLines(meridianId) {
+    if (!lineGroup) return;
+    const key = lineCacheKey(meridianId);
+    if (key === renderedLineMeridian) return;
+    if (renderedLineMeridian && meridianLineCache.has(renderedLineMeridian)) {
+      meridianLineCache.get(renderedLineMeridian).visible = false;
+    }
+    renderedLineMeridian = key;
+    if (!key) return;
+    const cached = meridianLineCache.get(key);
+    if (cached) {
+      cached.visible = true;
+      return;
+    }
+    let grp;
+    if (key === 'all') {
+      // 初次開啟就是「全部經絡」：等背景分段建好裸身加速結構再畫線，避免同步建置卡住首畫面。
+      if (isPoseNeutral() && !isBodyAccelReady()) {
+        if (!overviewWaitingAccel) {
+          overviewWaitingAccel = true;
+          bodyAccelWaiters.push(() => {
+            overviewWaitingAccel = false;
+            if (disposed || renderedLineMeridian !== 'all' || meridianLineCache.has('all') || !lineGroup) return;
+            const g = buildOverviewLines();
+            lineGroup.add(g);
+            meridianLineCache.set('all', g);
+            renderOnce();
+          });
+        }
+        return;
+      }
+      grp = buildOverviewLines();
+    } else {
+      if (!(merPathMap.get(key) || []).length) return;
+      grp = buildSingleMeridianLines(key);
     }
     lineGroup.add(grp);
     meridianLineCache.set(key, grp);
@@ -2616,7 +2740,7 @@ export function createMeridian3DViewer(opts) {
     setMeridian,
     /** 這次切換是否需要（尚未建好的）裸身表面加速結構：只有中立姿勢、且該經絡線尚未快取時才需要。 */
     meridianBuildNeedsAccel: (id) => {
-      const key = (!id || id === 'all' || id === 'EX') ? '' : id;
+      const key = lineCacheKey(id);
       if (!key || key === renderedLineMeridian || meridianLineCache.has(key)) return false;
       if (!isPoseNeutral()) return false;
       return !isBodyAccelReady();
