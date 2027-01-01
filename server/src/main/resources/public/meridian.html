@@ -31,7 +31,7 @@
       <div class="mer-mode" role="tablist" aria-label="分頁">
         <button type="button" role="tab" class="mer-mode-btn is-on" data-mer-3d-open aria-selected="true">3D</button>
         <button type="button" role="tab" class="mer-mode-btn" data-mer-rules-open aria-selected="false" title="十二經絡的名稱規則、表裡配對、走向口訣與手指量寸法">經絡規則</button>
-        <button type="button" role="tab" class="mer-mode-btn" data-mer-qigong-open aria-selected="false" title="養生功法：易筋經的動作要領與練習要點">養生功法</button>
+        <button type="button" role="tab" class="mer-mode-btn" data-mer-qigong-open aria-selected="false" title="養生功法：易筋經與八式太極拳的動作要領與練習要點">養生功法</button>
       </div>
       <section class="mer-list-view" data-mer-list-view hidden>
         <div class="mer-tools">
@@ -275,6 +275,11 @@
 
       <section class="mer-rules-view mer-bdj-view" data-mer-baduanjin-view hidden aria-label="養生功法">
         <div class="mer-r-scroll" data-bdj-scroll data-qg-scroll="all">
+          <nav class="mer-qg-jumpbar" aria-label="養生功法快速跳轉">
+            <button type="button" class="mer-qg-pill mer-qg-setjump" data-qg-jump-set="yijinjing">易筋經 <span aria-hidden="true">↓</span></button>
+            <button type="button" class="mer-qg-pill mer-qg-setjump" data-qg-jump-set="taiji">八式太極拳 <span aria-hidden="true">↓</span></button>
+          </nav>
+
           <section class="mer-qg-set" id="qigong-yijinjing" data-qg-panel="yijinjing" aria-label="易筋經">
             <h2 class="mer-qg-set-title">易筋經</h2>
             <article class="mer-r-sec mer-bdj-overview">
@@ -545,6 +550,236 @@
               </p>
             </article>
 
+          </section>
+
+          <section class="mer-qg-set" id="qigong-taiji" data-qg-panel="taiji" aria-label="八式太極拳">
+            <h2 class="mer-qg-set-title">八式太極拳</h2>
+            <article class="mer-r-sec mer-bdj-overview">
+              <h2 class="mer-r-h">八式太極拳八式一覽</h2>
+              <p class="mer-qg-intro">八式太極拳：由楊式太極拳簡化而來的入門套路，取其中主要的八個動作，加上起勢與收勢共十個動作。動作精簡，不受場地限制，適合初學。</p>
+              <ol class="mer-bdj-poem mer-yjj-list">
+                <li><button type="button" class="mer-bdj-jump" data-qg-jump="tj:1" aria-label="第一式 卷肱式，跳到動作說明"><span class="mer-bdj-jump-text">卷肱式</span><span class="mer-bdj-jump-arrow" aria-hidden="true">↓</span></button></li>
+                <li><button type="button" class="mer-bdj-jump" data-qg-jump="tj:2" aria-label="第二式 摟膝拗步，跳到動作說明"><span class="mer-bdj-jump-text">摟膝拗步</span><span class="mer-bdj-jump-arrow" aria-hidden="true">↓</span></button></li>
+                <li><button type="button" class="mer-bdj-jump" data-qg-jump="tj:3" aria-label="第三式 野馬分鬃，跳到動作說明"><span class="mer-bdj-jump-text">野馬分鬃</span><span class="mer-bdj-jump-arrow" aria-hidden="true">↓</span></button></li>
+                <li><button type="button" class="mer-bdj-jump" data-qg-jump="tj:4" aria-label="第四式 雲手，跳到動作說明"><span class="mer-bdj-jump-text">雲手</span><span class="mer-bdj-jump-arrow" aria-hidden="true">↓</span></button></li>
+                <li><button type="button" class="mer-bdj-jump" data-qg-jump="tj:5" aria-label="第五式 金雞獨立，跳到動作說明"><span class="mer-bdj-jump-text">金雞獨立</span><span class="mer-bdj-jump-arrow" aria-hidden="true">↓</span></button></li>
+                <li><button type="button" class="mer-bdj-jump" data-qg-jump="tj:6" aria-label="第六式 蹬腳，跳到動作說明"><span class="mer-bdj-jump-text">蹬腳</span><span class="mer-bdj-jump-arrow" aria-hidden="true">↓</span></button></li>
+                <li><button type="button" class="mer-bdj-jump" data-qg-jump="tj:7" aria-label="第七式 攬雀尾，跳到動作說明"><span class="mer-bdj-jump-text">攬雀尾</span><span class="mer-bdj-jump-arrow" aria-hidden="true">↓</span></button></li>
+                <li><button type="button" class="mer-bdj-jump" data-qg-jump="tj:8" aria-label="第八式 十字手，跳到動作說明"><span class="mer-bdj-jump-text">十字手</span><span class="mer-bdj-jump-arrow" aria-hidden="true">↓</span></button></li>
+              </ol>
+              <div class="mer-bdj-demo-row mer-qg-yt-row" data-qg-yt-block="taiji"><div class="mer-qg-yt-bar"><button type="button" class="mer-bdj-demo mer-bdj-demo-all mer-qg-yt" data-qg-yt="taiji" data-qg-yt-video="CVEPvol6wZA" aria-expanded="false" aria-controls="qg-yt-slot-taiji">▶ YouTube 示範影片（完整版）</button><a class="mer-qg-yt-ext" href="https://youtu.be/CVEPvol6wZA" target="_blank" rel="noopener noreferrer" data-qg-yt-ext="taiji" aria-label="在 YouTube 開啟八式太極拳完整示範影片" hidden>在 YouTube 開啟 ↗</a></div><div class="mer-qg-yt-slot" id="qg-yt-slot-taiji" data-qg-yt-slot="taiji" hidden></div><span class="mer-qg-yt-meta">《八式太極拳》第13節 八式太極拳完整動作訓練【學國學網】｜感謝訂閱學國學網</span></div>
+            </article>
+
+            <article class="mer-r-sec mer-bdj-tips">
+              <h2 class="mer-r-h">練習要點</h2>
+              <ul class="mer-r-ul">
+                <li>來源：影片說明指出，八式太極拳是楊式太極拳的簡化版，取其中最主要、最基礎的八個動作，加上起勢和收勢共十個動作，可作為入門套路。</li>
+                <li>可能的好處：動作緩慢、重心不斷轉換，有助於活動關節、練習下肢力量與平衡；動作配合自然呼吸，也有助於放鬆心情。效果因人而異。</li>
+                <li>虛領頂勁：頭頂輕輕向上領起，上身保持正直，不要前俯後仰。</li>
+                <li>以腰為軸：動作由腰胯帶動四肢，肩、肘放鬆，動作連貫、柔和。</li>
+                <li>虛實分明：重心移動時分清虛實，弓步時前膝不超過腳尖。</li>
+                <li>量力而為：弓步的高低、蹬腳與提膝的高度依自身狀況調整；膝蓋或平衡有狀況時，先縮小動作幅度。</li>
+              </ul>
+            </article>
+
+            <article class="mer-r-sec mer-bdj-card" data-tj-form="prep">
+              <h2 class="mer-r-h">起勢</h2>
+              <p class="mer-bdj-focus"><span class="mer-bdj-label">對應經絡／功效</span>寧神定志 · 全身放鬆，進入練拳狀態</p>
+              <p class="mer-bdj-label mer-bdj-sub">動作要領</p>
+              <ol class="mer-bdj-steps">
+                <li>兩腳併攏，自然站立，兩臂垂在身體兩側，頭頂虛領、下頦微收，目視前方。</li>
+                <li>左腳向左開一步，與肩同寬，腳尖朝前，重心落在兩腳之間。</li>
+                <li>兩臂慢慢向前平舉，與肩同高，掌心向下。</li>
+                <li>兩膝慢慢彎曲，兩掌同時輕輕下按到腹前，沉肩垂肘。</li>
+              </ol>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">呼吸配合</span>自然呼吸；兩臂前舉時吸氣，屈膝按掌時呼氣</p>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">注意事項</span>開步時先把重心移到右腳，左腳再輕輕向左點出，身體不要左右晃動。</p>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">影片段落</span><a class="mer-qg-yt-ext" href="https://www.youtube.com/watch?v=CVEPvol6wZA&amp;t=34s" target="_blank" rel="noopener noreferrer" data-tj-time="34" aria-label="在 YouTube 從 0:34 觀看起勢">▶ 從 0:34 觀看 ↗</a></p>
+              <p class="mer-bdj-label mer-bdj-sub">關聯經絡</p>
+              <p class="mer-bdj-points">
+                <a class="mer-bdj-chip mer-qg-mer" href="#/3d/m/CV" data-qg-meridian="CV">CV 任脈</a>
+                <a class="mer-bdj-chip mer-qg-mer" href="#/3d/m/GV" data-qg-meridian="GV">GV 督脈</a>
+              </p>
+            </article>
+
+            <article class="mer-r-sec mer-bdj-card" data-tj-form="1">
+              <h2 class="mer-r-h">第一式 · 卷肱式</h2>
+              <p class="mer-bdj-focus"><span class="mer-bdj-label">對應經絡／功效</span>旋腕轉臂 · 舒展肩臂，練習上下肢協調</p>
+              <p class="mer-bdj-label mer-bdj-sub">動作要領</p>
+              <ol class="mer-bdj-steps">
+                <li>重心移到右腳，身體微向右轉，左腳收到右腳內側，腳尖點地；兩手在胸前上下相抱，左手在上，掌心向下。</li>
+                <li>左腳向前邁出，腳跟著地，重心慢慢前移成左弓步；左手向前推出，掌心向前，右手收到左前臂內側。</li>
+                <li>重心後坐，左腳尖翹起並向外擺，再重心前移，身體左轉；右手向前推出，左手收到右前臂內側。</li>
+                <li>接著換右側，動作相同、方向相反，左右交替。</li>
+              </ol>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">呼吸配合</span>自然呼吸；向前推掌時呼氣，收腳抱手時吸氣</p>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">注意事項</span>弓步時前膝不超過腳尖，後腿自然伸展，上身保持正直。</p>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">影片段落</span><a class="mer-qg-yt-ext" href="https://www.youtube.com/watch?v=CVEPvol6wZA&amp;t=47s" target="_blank" rel="noopener noreferrer" data-tj-time="47" aria-label="在 YouTube 從 0:47 觀看卷肱式">▶ 從 0:47 觀看 ↗</a></p>
+              <p class="mer-bdj-label mer-bdj-sub">關聯經絡</p>
+              <p class="mer-bdj-points">
+                <a class="mer-bdj-chip mer-qg-mer" href="#/3d/m/LU" data-qg-meridian="LU">LU 手太陰肺經</a>
+                <a class="mer-bdj-chip mer-qg-mer" href="#/3d/m/LI" data-qg-meridian="LI">LI 手陽明大腸經</a>
+              </p>
+            </article>
+
+            <article class="mer-r-sec mer-bdj-card" data-tj-form="2">
+              <h2 class="mer-r-h">第二式 · 摟膝拗步</h2>
+              <p class="mer-bdj-focus"><span class="mer-bdj-label">對應經絡／功效</span>摟膝推掌 · 活動腰胯與膝關節</p>
+              <p class="mer-bdj-label mer-bdj-sub">動作要領</p>
+              <ol class="mer-bdj-steps">
+                <li>身體微向右轉，右手向上擺到耳旁，左手向下擺到腹前，左腳收到右腳內側。</li>
+                <li>左腳向前邁出成左弓步，左手經左膝前摟過，停在左胯旁，掌心向下。</li>
+                <li>右手從耳旁向前推出，掌心向前，指尖與鼻同高，眼看前方。</li>
+                <li>再換右側，左右交替。</li>
+              </ol>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">呼吸配合</span>自然呼吸；摟膝推掌時呼氣，轉身收腳時吸氣</p>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">注意事項</span>推掌和摟膝要同時完成，腰胯帶動手臂，肩膀放鬆。</p>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">影片段落</span><a class="mer-qg-yt-ext" href="https://www.youtube.com/watch?v=CVEPvol6wZA&amp;t=61s" target="_blank" rel="noopener noreferrer" data-tj-time="61" aria-label="在 YouTube 從 1:01 觀看摟膝拗步">▶ 從 1:01 觀看 ↗</a></p>
+              <p class="mer-bdj-label mer-bdj-sub">關聯經絡</p>
+              <p class="mer-bdj-points">
+                <a class="mer-bdj-chip mer-qg-mer" href="#/3d/m/ST" data-qg-meridian="ST">ST 足陽明胃經</a>
+                <a class="mer-bdj-chip mer-qg-mer" href="#/3d/m/SP" data-qg-meridian="SP">SP 足太陰脾經</a>
+              </p>
+            </article>
+
+            <article class="mer-r-sec mer-bdj-card" data-tj-form="3">
+              <h2 class="mer-r-h">第三式 · 野馬分鬃</h2>
+              <p class="mer-bdj-focus"><span class="mer-bdj-label">對應經絡／功效</span>分手展臂 · 舒展胸脅，轉動腰部</p>
+              <p class="mer-bdj-label mer-bdj-sub">動作要領</p>
+              <ol class="mer-bdj-steps">
+                <li>身體微向右轉，兩手在胸前上下相抱，右手在上；左腳收到右腳內側，腳尖點地。</li>
+                <li>左腳向前邁出成左弓步，左手向前上方分出，掌心向上，與眼同高。</li>
+                <li>右手同時向下按到右胯旁，掌心向下，兩手上下分開。</li>
+                <li>再換右側，左右交替。</li>
+              </ol>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">呼吸配合</span>自然呼吸；分手時呼氣，收腳抱手時吸氣</p>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">注意事項</span>上下分手時身體隨腰轉動，不要只動手不動腰。</p>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">影片段落</span><a class="mer-qg-yt-ext" href="https://www.youtube.com/watch?v=CVEPvol6wZA&amp;t=80s" target="_blank" rel="noopener noreferrer" data-tj-time="80" aria-label="在 YouTube 從 1:20 觀看野馬分鬃">▶ 從 1:20 觀看 ↗</a></p>
+              <p class="mer-bdj-label mer-bdj-sub">關聯經絡</p>
+              <p class="mer-bdj-points">
+                <a class="mer-bdj-chip mer-qg-mer" href="#/3d/m/GB" data-qg-meridian="GB">GB 足少陽膽經</a>
+                <a class="mer-bdj-chip mer-qg-mer" href="#/3d/m/LR" data-qg-meridian="LR">LR 足厥陰肝經</a>
+              </p>
+            </article>
+
+            <article class="mer-r-sec mer-bdj-card" data-tj-form="4">
+              <h2 class="mer-r-h">第四式 · 雲手</h2>
+              <p class="mer-bdj-focus"><span class="mer-bdj-label">對應經絡／功效</span>雲手橫移 · 活動肩背，練習重心左右移動</p>
+              <p class="mer-bdj-label mer-bdj-sub">動作要領</p>
+              <ol class="mer-bdj-steps">
+                <li>身體右轉，右手向右上方擺起，左手向下擺到腹前。</li>
+                <li>右手在面前向左雲轉，左手同時向下、向左擺；重心移到左腳，右腳向左腳併攏，腳尖點地。</li>
+                <li>左手翻掌向上，在面前向左雲轉，右手向下、向右擺；左腳向左橫開一步。</li>
+                <li>如此左右來回雲手數次，動作要連續圓活。</li>
+              </ol>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">呼吸配合</span>自然呼吸，均勻細長，配合手的雲轉與重心移動</p>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">注意事項</span>橫移時兩腳保持平行，身體不要上下起伏，眼睛隨上手移動。</p>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">影片段落</span><a class="mer-qg-yt-ext" href="https://www.youtube.com/watch?v=CVEPvol6wZA&amp;t=100s" target="_blank" rel="noopener noreferrer" data-tj-time="100" aria-label="在 YouTube 從 1:40 觀看雲手">▶ 從 1:40 觀看 ↗</a></p>
+              <p class="mer-bdj-label mer-bdj-sub">關聯經絡</p>
+              <p class="mer-bdj-points">
+                <a class="mer-bdj-chip mer-qg-mer" href="#/3d/m/PC" data-qg-meridian="PC">PC 手厥陰心包經</a>
+                <a class="mer-bdj-chip mer-qg-mer" href="#/3d/m/TE" data-qg-meridian="TE">TE 手少陽三焦經</a>
+              </p>
+            </article>
+
+            <article class="mer-r-sec mer-bdj-card" data-tj-form="5">
+              <h2 class="mer-r-h">第五式 · 金雞獨立</h2>
+              <p class="mer-bdj-focus"><span class="mer-bdj-label">對應經絡／功效</span>提膝獨立 · 練習單腳平衡</p>
+              <p class="mer-bdj-label mer-bdj-sub">動作要領</p>
+              <ol class="mer-bdj-steps">
+                <li>重心移到右腳，左腳收到右腳內側，腳尖點地。</li>
+                <li>左腿屈膝慢慢提起，腳尖自然下垂，右腿站穩，成左獨立步。</li>
+                <li>左掌同時向前上方挑起，停在左膝上方，右掌下按在右胯旁。</li>
+                <li>左腳落下，再換右腳提起，左右交替。</li>
+              </ol>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">呼吸配合</span>自然呼吸；提膝挑掌時吸氣，落腳時呼氣</p>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">注意事項</span>站立腳的膝蓋微屈，先站穩再提膝；平衡不穩時，提起的腳可以不離地太高。</p>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">影片段落</span><a class="mer-qg-yt-ext" href="https://www.youtube.com/watch?v=CVEPvol6wZA&amp;t=123s" target="_blank" rel="noopener noreferrer" data-tj-time="123" aria-label="在 YouTube 從 2:03 觀看金雞獨立">▶ 從 2:03 觀看 ↗</a></p>
+              <p class="mer-bdj-label mer-bdj-sub">關聯經絡</p>
+              <p class="mer-bdj-points">
+                <a class="mer-bdj-chip mer-qg-mer" href="#/3d/m/KI" data-qg-meridian="KI">KI 足少陰腎經</a>
+                <a class="mer-bdj-chip mer-qg-mer" href="#/3d/m/GB" data-qg-meridian="GB">GB 足少陽膽經</a>
+              </p>
+            </article>
+
+            <article class="mer-r-sec mer-bdj-card" data-tj-form="6">
+              <h2 class="mer-r-h">第六式 · 蹬腳</h2>
+              <p class="mer-bdj-focus"><span class="mer-bdj-label">對應經絡／功效</span>蹬腳展腿 · 活動髖、膝與腿部</p>
+              <p class="mer-bdj-label mer-bdj-sub">動作要領</p>
+              <ol class="mer-bdj-steps">
+                <li>兩手在胸前交叉，接著向左右分開，掌心向外。</li>
+                <li>同時一腿屈膝提起，腳尖勾起，用腳跟向前慢慢蹬出，高度依自身能力調整。</li>
+                <li>蹬腳後收回，兩手再交叉、分開，換另一腳蹬出，左右交替。</li>
+              </ol>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">呼吸配合</span>自然呼吸；蹬腳時呼氣，收腳時吸氣</p>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">注意事項</span>支撐腳微屈站穩，蹬腳時上身保持正直，不要後仰。</p>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">影片段落</span><a class="mer-qg-yt-ext" href="https://www.youtube.com/watch?v=CVEPvol6wZA&amp;t=136s" target="_blank" rel="noopener noreferrer" data-tj-time="136" aria-label="在 YouTube 從 2:16 觀看蹬腳">▶ 從 2:16 觀看 ↗</a></p>
+              <p class="mer-bdj-label mer-bdj-sub">關聯經絡</p>
+              <p class="mer-bdj-points">
+                <a class="mer-bdj-chip mer-qg-mer" href="#/3d/m/ST" data-qg-meridian="ST">ST 足陽明胃經</a>
+                <a class="mer-bdj-chip mer-qg-mer" href="#/3d/m/BL" data-qg-meridian="BL">BL 足太陽膀胱經</a>
+              </p>
+            </article>
+
+            <article class="mer-r-sec mer-bdj-card" data-tj-form="7">
+              <h2 class="mer-r-h">第七式 · 攬雀尾</h2>
+              <p class="mer-bdj-focus"><span class="mer-bdj-label">對應經絡／功效</span>掤、捋、擠、按 · 練習腰胯帶動與重心轉換</p>
+              <p class="mer-bdj-label mer-bdj-sub">動作要領</p>
+              <ol class="mer-bdj-steps">
+                <li>掤：身體右轉，兩手在胸前抱球，左腳向前邁出成左弓步，左前臂向前掤出，右手下按在右胯旁。</li>
+                <li>捋：身體後坐並向右轉，兩手隨之向下、向右後方捋。</li>
+                <li>擠：身體左轉並重心前移成左弓步，右手扶在左腕內側，兩手一起向前擠出。</li>
+                <li>按：兩手分開與肩同寬，重心後坐，兩手屈肘收到胸前；再重心前移，兩掌向前按出。</li>
+                <li>之後可接右側，動作相同、方向相反。</li>
+              </ol>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">呼吸配合</span>自然呼吸；捋與後坐時吸氣，擠與按出時呼氣</p>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">注意事項</span>重心前後移動時上身保持正直，動作由腰胯帶動，不要只靠手臂用力。</p>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">影片段落</span><a class="mer-qg-yt-ext" href="https://www.youtube.com/watch?v=CVEPvol6wZA&amp;t=152s" target="_blank" rel="noopener noreferrer" data-tj-time="152" aria-label="在 YouTube 從 2:32 觀看攬雀尾">▶ 從 2:32 觀看 ↗</a></p>
+              <p class="mer-bdj-label mer-bdj-sub">關聯經絡</p>
+              <p class="mer-bdj-points">
+                <a class="mer-bdj-chip mer-qg-mer" href="#/3d/m/LU" data-qg-meridian="LU">LU 手太陰肺經</a>
+                <a class="mer-bdj-chip mer-qg-mer" href="#/3d/m/PC" data-qg-meridian="PC">PC 手厥陰心包經</a>
+              </p>
+            </article>
+
+            <article class="mer-r-sec mer-bdj-card" data-tj-form="8">
+              <h2 class="mer-r-h">第八式 · 十字手</h2>
+              <p class="mer-bdj-focus"><span class="mer-bdj-label">對應經絡／功效</span>十字合抱 · 收攏動作，安定心神</p>
+              <p class="mer-bdj-label mer-bdj-sub">動作要領</p>
+              <ol class="mer-bdj-steps">
+                <li>重心移到右腳，身體右轉，右手隨之向右擺，左手擺到腹前。</li>
+                <li>重心移到左腳，右腳向左收回，兩腳與肩同寬，腳尖朝前。</li>
+                <li>兩手向下、向內劃弧，在胸前交叉成十字，右手在外，慢慢向上捧到胸前。</li>
+                <li>兩腿慢慢伸直，兩手交叉分開，向下落回身體兩側。</li>
+              </ol>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">呼吸配合</span>自然呼吸；兩手合抱時吸氣，分開下落時呼氣</p>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">注意事項</span>收腳時兩腳尖朝前，站穩後再起身，動作放慢。</p>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">影片段落</span><a class="mer-qg-yt-ext" href="https://www.youtube.com/watch?v=CVEPvol6wZA&amp;t=199s" target="_blank" rel="noopener noreferrer" data-tj-time="199" aria-label="在 YouTube 從 3:19 觀看十字手">▶ 從 3:19 觀看 ↗</a></p>
+              <p class="mer-bdj-label mer-bdj-sub">關聯經絡</p>
+              <p class="mer-bdj-points">
+                <a class="mer-bdj-chip mer-qg-mer" href="#/3d/m/PC" data-qg-meridian="PC">PC 手厥陰心包經</a>
+                <a class="mer-bdj-chip mer-qg-mer" href="#/3d/m/CV" data-qg-meridian="CV">CV 任脈</a>
+              </p>
+            </article>
+
+            <article class="mer-r-sec mer-bdj-card" data-tj-form="end">
+              <h2 class="mer-r-h">收勢</h2>
+              <p class="mer-bdj-focus"><span class="mer-bdj-label">對應經絡／功效</span>引氣歸元 · 放鬆還原</p>
+              <p class="mer-bdj-label mer-bdj-sub">動作要領</p>
+              <ol class="mer-bdj-steps">
+                <li>兩手慢慢下落到身體兩側，全身放鬆。</li>
+                <li>左腳收回，與右腳併攏，恢復自然站立。</li>
+                <li>靜立片刻，自然呼吸。</li>
+              </ol>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">呼吸配合</span>自然呼吸，讓氣息慢慢平穩下來</p>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">注意事項</span>收勢後先緩步走動一下，再休息或喝水。</p>
+              <p class="mer-bdj-breath"><span class="mer-bdj-label">影片段落</span><a class="mer-qg-yt-ext" href="https://www.youtube.com/watch?v=CVEPvol6wZA&amp;t=208s" target="_blank" rel="noopener noreferrer" data-tj-time="208" aria-label="在 YouTube 從 3:28 觀看收勢">▶ 從 3:28 觀看 ↗</a></p>
+              <p class="mer-bdj-label mer-bdj-sub">關聯經絡</p>
+              <p class="mer-bdj-points">
+                <a class="mer-bdj-chip mer-qg-mer" href="#/3d/m/CV" data-qg-meridian="CV">CV 任脈</a>
+                <a class="mer-bdj-chip mer-qg-mer" href="#/3d/m/GV" data-qg-meridian="GV">GV 督脈</a>
+              </p>
+            </article>
           </section>
         </div>
 

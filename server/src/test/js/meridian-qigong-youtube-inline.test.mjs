@@ -11,6 +11,7 @@ const read = (p) => readFileSync(join(publicRoot, p), 'utf8');
 
 const YT = {
   yijinjing: { id: '3AGco6h3FtM', title: '易筋經' },
+  taiji: { id: 'CVEPvol6wZA', title: '八式太極拳' },
 };
 
 // ── 極簡 DOM：只實作 bindQigongYoutube 用到的 API，讓 node:test 不必依賴瀏覽器 ──
@@ -97,15 +98,15 @@ test('養生功法：示範影片改為按鈕，初始沒有 iframe，展開後�
     assert.match(html, re, set);
     assert.ok(html.includes('id="qg-yt-slot-' + set + '" data-qg-yt-slot="' + set + '" hidden'), set + ' 播放器位置初始隱藏');
   }
-  assert.equal((html.match(/<button type="button" class="[^"]*mer-qg-yt"/g) || []).length, 1);
+  assert.equal((html.match(/<button type="button" class="[^"]*mer-qg-yt"/g) || []).length, 2);
   assert.doesNotMatch(html, /<a class="[^"]*mer-qg-yt"/, '示範影片不再是直接跳出的連結');
-  const links = [...html.matchAll(/href="(https:\/\/(?:youtu\.be|(?:www\.)?youtube\.com)\/[^"]*)"/g)].map((m) => m[1]);
+  const links = [...html.matchAll(/href="(https:\/\/(?:youtu\.be|(?:www\.)?youtube\.com)\/[^"]*)"/g)].map((m) => m[1]).filter((u) => !/[?&](?:amp;)?t=/.test(u));
   assert.deepEqual(links.sort(), Object.values(YT).map((v) => v.url || 'https://youtu.be/' + v.id).sort());
   const css = read('css/meridian-pwa.css');
   assert.match(css, /\.mer-qg-yt-frame \{[^}]*aspect-ratio: 16 \/ 9/);
   assert.match(css, /button\.mer-qg-yt/);
   assert.match(read('js/meridian-pwa.js'), /if \(qgYt\) qgYt\.collapseAll\(\);/);
-  assert.match(read('meridian-sw.js'), /meridian-v103-/);
+  assert.match(read('meridian-sw.js'), /meridian-v104-/);
   assert.match(read('meridian-sw.js'), /MODEL_CACHE = 'meridian-model-v19'/);
   assert.doesNotMatch(html, /打卡/);
 });

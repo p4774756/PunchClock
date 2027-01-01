@@ -74,7 +74,7 @@ test('meridian.html 包含圖層按鈕、體表／骨骼／臟腑控制、固定
   assert.ok(html.includes('解剖圖層固定於自然站姿'));
   assert.ok(html.includes('href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html"'));
   assert.ok(html.includes('target="_blank" rel="noopener noreferrer">BodyParts3D, © The Database Center for Life Science (CC BY 4.0)</a>'));
-  assert.match(read('meridian-sw.js'), /meridian-v103-/);
+  assert.match(read('meridian-sw.js'), /meridian-v104-/);
 });
 
 test('meridian-sw.js 將解剖 GLB 模型納入 MODEL_CACHE 按需快取', () => {
