@@ -2138,7 +2138,7 @@ function mount(doc, win) {
 
   function updateOpacityUI(pct) {
     const v = Math.max(0, Math.min(100, Math.round(pct)));
-    if (opSlider3d && String(opSlider3d.value) !== String(v)) opSlider3d.value = String(v);
+    if (opSlider3d) { if (String(opSlider3d.value) !== String(v)) opSlider3d.value = String(v); opSlider3d.style.setProperty('--pct', v + '%'); }
     if (opVal3d) opVal3d.textContent = v + '%';
     doc.querySelectorAll('[data-mer-3d-op-preset]').forEach((b) => {
       b.classList.toggle('is-on', Number(b.getAttribute('data-mer-3d-op-preset')) === v);

@@ -50,7 +50,21 @@ test('服裝面板分成外罩與內衣褲，學生制服會鎖住不透明度�
   assert.match(js, /outfitOpacityLocked/);
   assert.match(js, /cm\.material\.depthWrite = false/);
   const sw = read('meridian-sw.js');
-  assert.match(sw, /meridian-v101-/);
+  assert.match(sw, /meridian-v102-/);
   assert.ok(sw.includes("JS_BASE + '/meridian-outfits.js',"));
   assert.ok(sw.includes("url.pathname === JS_BASE + '/meridian-outfits.js'"));
+});
+
+test('各職業外罩皆採立體剪裁幾何且拉桿與短視窗面板樣式完整', () => {
+  const outfitsJs = readFileSync(new URL('../../main/resources/public/js/meridian-outfits.js', import.meta.url), 'utf8');
+  for (const fn of ['buildDrapedTorso', 'buildSleeves', 'buildStraightTrousers', 'buildSkirt', 'buildSchoolBow', 'buildLapels', 'buildFlightScarf']) {
+    assert.match(outfitsJs, new RegExp('function ' + fn), '缺少立體服裝建構函式：' + fn);
+  }
+  const m3dJs = readFileSync(new URL('../../main/resources/public/js/meridian-3d.js', import.meta.url), 'utf8');
+  assert.match(m3dJs, /vertexColors:\s*true/, '職業服裝應啟用頂點色 AO 陰影');
+  assert.match(m3dJs, /THREE\.BackSide[\s\S]*THREE\.FrontSide/, '寬鬆衣片應分層繪製內襯與外殼避免穿透');
+  const css = readFileSync(new URL('../../main/resources/public/css/meridian-pwa.css', import.meta.url), 'utf8');
+  assert.match(css, /\.mer-3d-outfit-panel \.mer-3d-slider \{[\s\S]*?flex:\s*0 0 auto;/, '不透明度拉桿在直向區塊中不可被 flex 拉高');
+  assert.match(css, /::-webkit-slider-runnable-track/, '不透明度拉桿應有高對比軌道樣式');
+  assert.match(css, /\.mer-3d-outfit-panel \{[\s\S]*?overflow-y:\s*auto;/, '短視窗時服裝面板應整塊可捲動避免裁切按鈕');
 });
