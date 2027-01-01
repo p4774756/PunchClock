@@ -145,5 +145,5 @@ test('UI 與路由：3D 下拉選單分組含奇經八脈、經絡規則含奇�
   for (const id of ['CV', 'GV', ...EXTRA_IDS]) {
     assert.ok(html.includes('#/3d/m/' + id), '經絡規則缺少 #/3d/m/' + id + ' 連結');
   }
-  assert.match(swJs, /meridian-v96-/);
+  assert.match(swJs, /meridian-v97-/);
 });
