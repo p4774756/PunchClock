@@ -1339,6 +1339,17 @@ button.mer-qg-yt { font-family: inherit; font-size: inherit; line-height: inheri
   line-height: 1.45;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
 }
+/* 任一 3D 側邊面板開啟時暫時隱藏經絡簡介，關閉後恢復原狀 */
+.mer-3d-stage:has(
+  .mer-3d-pose-panel:not([hidden]),
+  [data-mer-3d-view-panel]:not([hidden]),
+  [data-mer-3d-layers-panel]:not([hidden]),
+  [data-mer-3d-pose-panel]:not([hidden]),
+  [data-mer-3d-outfit-panel]:not([hidden])
+) .mer-3d-vessel-intro {
+  display: none !important;
+}
+
 .mer-3d-vessel-head {
   display: flex;
   align-items: center;
