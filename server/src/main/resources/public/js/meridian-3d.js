@@ -868,22 +868,29 @@ export function createMeridian3DViewer(opts) {
     renderOnce();
   }
 
-  function occupationMaterial(role) {
+  function occupationMaterial(role, fabric, isBack) {
     const white = role === 'white';
-    return new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color(white ? '#f7f5f2' : '#d8d2c8'),
-      emissive: new THREE.Color(white ? '#f7f5f2' : '#d8d2c8'),
-      emissiveIntensity: 0.34,
-      roughness: white ? 0.78 : 0.82,
+    const isSatin = fabric === 'satin';
+    const isKnit = fabric === 'knit';
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color(white ? '#f6f4ef' : '#d8d2c8'),
+      emissive: new THREE.Color(white ? '#f6f4ef' : '#d8d2c8'),
+      emissiveIntensity: isBack ? 0.03 : (white ? 0.09 : 0.07),
+      roughness: isSatin ? 0.48 : (isKnit ? 0.90 : (white ? 0.84 : 0.86)),
       metalness: 0,
-      sheen: 0.18,
-      sheenRoughness: 0.8,
-      side: THREE.DoubleSide,
+      sheen: isSatin ? 0.35 : (isKnit ? 0.22 : 0.28),
+      sheenRoughness: isSatin ? 0.45 : 0.78,
+      sheenColor: new THREE.Color(white ? '#ffffff' : '#e6e0d8'),
+      normalMap: coverupNormalTexture(fabric || 'linen'),
+      normalScale: new THREE.Vector2(isBack ? 0.15 : 0.42, isBack ? 0.15 : 0.42),
+      vertexColors: true,
+      side: isBack ? THREE.BackSide : THREE.FrontSide,
       transparent: false,
       opacity: 1,
       depthWrite: false,
-      envMapIntensity: 0.28,
+      envMapIntensity: 0.22,
     });
+    return mat;
   }
 
   function ensureOccupationMeshes() {
@@ -894,33 +901,53 @@ export function createMeridian3DViewer(opts) {
     for (const def of OCCUPATION_OUTFITS) {
       const pieces = buildOccupationPieces(body, def.id);
       for (const piece of pieces) {
-        const mesh = new THREE.SkinnedMesh(piece.geometry, occupationMaterial(piece.role));
-        mesh.name = 'occupation_' + def.id + '_' + piece.role;
-        mesh.frustumCulled = false;
-        mesh.renderOrder = piece.role === 'white' ? 2 : 3;
-        mesh.userData = { outfitId: def.id, role: piece.role };
-        mesh.bind(body.skeleton, body.bindMatrix);
-        mesh.position.copy(body.position);
-        mesh.quaternion.copy(body.quaternion);
-        mesh.scale.copy(body.scale);
-        (body.parent || model).add(mesh);
-        occupationMeshes.push(mesh);
+        const layer = piece.layer == null ? 1 : piece.layer;
+        const passes = piece.hasBack === false ? [false] : [true, false];
+        for (const isBack of passes) {
+          const mesh = new THREE.SkinnedMesh(piece.geometry, occupationMaterial(piece.role, piece.fabric, isBack));
+          mesh.name = 'occupation_' + def.id + '_' + piece.role + (isBack ? '_in' : '');
+          mesh.frustumCulled = false;
+          // 內襯（BackSide）先畫於 renderOrder 1..2，正面外殼畫於 3..5，經絡線與穴位點在 8..19 保持最上層
+          mesh.renderOrder = isBack ? (1 + Math.min(layer, 1)) : (3 + layer);
+          mesh.userData = { outfitId: def.id, role: piece.role, isBack };
+          mesh.bind(body.skeleton, body.bindMatrix);
+          mesh.position.copy(body.position);
+          mesh.quaternion.copy(body.quaternion);
+          mesh.scale.copy(body.scale);
+          (body.parent || model).add(mesh);
+          occupationMeshes.push(mesh);
+        }
       }
     }
   }
 
   function applyOccupationColors() {
     const hex = occupationColorHex(activeOutfit, coverupColor);
+    const base = new THREE.Color(hex);
     for (const cm of occupationMeshes) {
       const role = cm.userData && cm.userData.role;
-      if (role === 'white') cm.material.color.set('#f6f4f0');
-      else if (role === 'accent') {
-        if (activeOutfit === 'student') cm.material.color.set('#243656');
-        else if (activeOutfit === 'flight') cm.material.color.set('#c45b6a');
-        else cm.material.color.set(hex);
-      } else if (role === 'secondary' && activeOutfit === 'doctor') cm.material.color.set('#d5e3ee');
-      else cm.material.color.set(hex);
-      if (cm.material.emissive) cm.material.emissive.copy(cm.material.color);
+      const isBack = !!(cm.userData && cm.userData.isBack);
+      const col = cm.material.color;
+      if (role === 'white') {
+        if (activeOutfit === 'doctor') col.copy(base);
+        else col.set('#f5f3ee');
+      } else if (role === 'accent') {
+        if (activeOutfit === 'student') col.set('#8f283a');
+        else if (activeOutfit === 'flight') col.set('#c85264');
+        else col.copy(base);
+      } else if (role === 'secondary') {
+        if (activeOutfit === 'doctor') col.set('#8ca6bf');
+        else if (activeOutfit === 'yoga') col.copy(base).multiplyScalar(0.54);
+        else if (activeOutfit === 'nurse') col.copy(base).multiplyScalar(0.86);
+        else if (activeOutfit === 'office') col.copy(base).multiplyScalar(0.82);
+        else col.copy(base);
+      } else if (role === 'trim') {
+        col.copy(base).multiplyScalar(0.76);
+      } else {
+        col.copy(base);
+      }
+      if (isBack) col.multiplyScalar(0.62);
+      if (cm.material.emissive) cm.material.emissive.copy(col);
     }
   }
 
