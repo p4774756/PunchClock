@@ -1645,6 +1645,58 @@ function mount(doc, win) {
   const v3d = (k) => vesselIntro3d && vesselIntro3d.querySelector('[data-mer-3d-v="' + k + '"]');
   let vesselIntroOpen = false;
   let vesselIntroId = null;
+  let vesselIntroRendered = null;
+
+  function regularMeridianDetails(id) {
+    const m = find3dMeridian(id);
+    const info = m && m.regularInfo;
+    if (!info) return '';
+    const chip = (c, prefix) => {
+      const pt = state.byCode.get(c);
+      if (!pt) return '';
+      return '<a class="mer-v-chip" href="#/3d/' + encodeURIComponent(c) + '" data-mer-v-point="' + esc(c) + '" title="' + esc(pt.name + '（' + c + '）') + '">'
+        + (prefix ? '<span class="mer-v-chip-type">' + esc(prefix) + '</span>' : '') + esc(pt.name) + ' <small>' + esc(c) + '</small></a>';
+    };
+    const pair = find3dMeridian(info.paired);
+    const pairHtml = '<a class="mer-v-pair" href="#/3d/m/' + encodeURIComponent(info.paired) + '" data-mer-v-meridian="' + esc(info.paired) + '">'
+      + esc(pair ? (pair.full || pair.name) : info.paired) + '</a>';
+    const rows = [
+      ['循行', '<div>' + esc('走向：' + info.direction) + '</div><div>' + esc(info.course) + '</div>'],
+      ['表裡經', pairHtml],
+      ['流注時辰', esc(info.time)],
+      ['特定穴', chip(info.yuan, '原') + chip(info.luo, '絡') + chip(info.xi, '郄') + chip(info.mu, '募') + chip(info.shu, '背俞')],
+      ['五輸穴', info.five.map((c, i) => chip(c, ['井', '滎', '輸', '經', '合'][i])).join('')],
+      ['主治概要', '<div>是動病：' + esc(info.moving) + '</div><div>所生病：' + esc(info.generated) + '</div>'],
+    ];
+    return rows.map(([k, v]) => '<dt>' + esc(k) + '</dt><dd>' + v + '</dd>').join('');
+  }
+
+  /** 上方經絡簡介卡不蓋住下方或重疊位置的穴位卡，超出的內容在簡介卡內捲動。 */
+  function syncVesselIntroSpace() {
+    if (!vesselIntro3d || !vesselIntro3d.style) return;
+    if (vesselIntro3d.hidden || typeof vesselIntro3d.getBoundingClientRect !== 'function') return;
+    const top = vesselIntro3d.getBoundingClientRect();
+    const parent = vesselIntro3d.offsetParent || vesselIntro3d.parentElement;
+    let bottom = parent && parent.getBoundingClientRect ? parent.getBoundingClientRect().bottom - 8 : Infinity;
+    let overlap = false;
+    if (card3d && !card3d.hidden && card3d.getBoundingClientRect) {
+      const c = card3d.getBoundingClientRect();
+      const horizontal = c.width > 0 && c.left < top.right && c.right > top.left;
+      if (horizontal) {
+        if (c.top > top.top + 40) bottom = Math.min(bottom, c.top - 8);
+        else overlap = true;
+      }
+    }
+    vesselIntro3d.classList.toggle('beside-point', overlap);
+    if (overlap) {
+      const c = card3d.getBoundingClientRect();
+      vesselIntro3d.style.maxWidth = Math.max(0, c.left - top.left - 8) + 'px';
+    } else vesselIntro3d.style.maxWidth = '';
+    if (Number.isFinite(bottom)) {
+      vesselIntro3d.style.maxHeight = Math.max(0, Math.floor(bottom - top.top)) + 'px';
+      vesselIntro3d.classList.add('has-space-limit');
+    }
+  }
 
   function applyVesselIntroOpen() {
     if (!vesselBody3d || !vesselToggle3d) return;
@@ -1652,6 +1704,7 @@ function mount(doc, win) {
     if (vesselIntro3d) vesselIntro3d.classList.toggle('is-open', vesselIntroOpen);
     vesselToggle3d.setAttribute('aria-expanded', vesselIntroOpen ? 'true' : 'false');
     vesselToggle3d.textContent = vesselIntroOpen ? '收合 ▴' : '詳情 ▾';
+    syncVesselIntroSpace();
   }
 
   if (vesselToggle3d) {
@@ -1663,7 +1716,9 @@ function mount(doc, win) {
 
   function update3dVesselIntro(id) {
     if (!vesselIntro3d) return;
-    if (!isEightExtraordinary(id)) {
+    const regular = find3dMeridian(id);
+    const regularInfo = regular && regular.regularInfo;
+    if (!isEightExtraordinary(id) && !regularInfo) {
       vesselIntro3d.hidden = true;
       vesselIntroId = null;
       vesselIntroOpen = false;
@@ -1674,6 +1729,31 @@ function mount(doc, win) {
     if (id !== vesselIntroId) {
       vesselIntroId = id;
       vesselIntroOpen = false;
+    }
+    const regularEl = v3d('regular');
+    if (regularEl) {
+      regularEl.hidden = !regularInfo;
+      vesselBody3d.classList.toggle('is-regular', !!regularInfo);
+      vesselIntro3d.classList.toggle('is-regular', !!regularInfo);
+      vesselIntro3d.setAttribute('aria-label', regularInfo ? '十二正經簡介' : '奇經八脈簡介');
+      for (const el of vesselBody3d.querySelectorAll('[data-mer-3d-extra]')) {
+        if (regularInfo) el.hidden = true;
+        else if (el.getAttribute('data-mer-3d-v') !== 'crossingRow' && el.getAttribute('data-mer-3d-v') !== 'crossing') el.hidden = false;
+      }
+    }
+    if (regularInfo) {
+      if (vesselBody3d && regularEl && vesselIntroRendered !== id) {
+        regularEl.innerHTML = regularMeridianDetails(id);
+        vesselIntroRendered = id;
+      }
+      const titleEl = v3d('title');
+      const briefEl = v3d('brief');
+      if (titleEl) titleEl.textContent = (v.full || v.name) + '（十二正經）';
+      if (briefEl) briefEl.textContent = regularInfo.direction + '・' + regularInfo.time + '。' + (v.summary || '');
+      applyVesselIntroOpen();
+      vesselIntro3d.hidden = false;
+      syncVesselIntroSpace();
+      return;
     }
     const isCrossingOnly = !!findExtraordinaryVessel(id);
     const titleEl = v3d('title');
@@ -1704,7 +1784,55 @@ function mount(doc, win) {
     }
     applyVesselIntroOpen();
     vesselIntro3d.hidden = false;
+    syncVesselIntroSpace();
   }
+
+  if (vesselIntro3d && vesselIntro3d.addEventListener) {
+    vesselIntro3d.addEventListener('click', (e) => {
+      if (e.defaultPrevented || e.button > 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      const t = e.target;
+      if (!t || !t.closest) return;
+      const pair = t.closest('[data-mer-v-meridian]');
+      if (pair) {
+        e.preventDefault();
+        const id = pair.getAttribute('data-mer-v-meridian');
+        if (merSel3d && find3dMeridian(id)) {
+          merSel3d.value = id;
+          merSel3d.dispatchEvent(new win.Event('change', { bubbles: true }));
+        }
+        return;
+      }
+      const point = t.closest('[data-mer-v-point]');
+      if (!point) return;
+      e.preventDefault();
+      const code = point.getAttribute('data-mer-v-point');
+      const pt = state.byCode.get(code);
+      if (!pt) return;
+      cancelPending3dFilter();
+      applyCancelled3dFilter();
+      win.history.replaceState(null, '', win.location.pathname + win.location.search + '#/3d/' + encodeURIComponent(code));
+      show3dCard(code);
+      active3dCode = code;
+      if (viewer3d && viewer3d.isReady()) viewer3d.focusCode(code, { syncMeridian: false });
+      // 手機上收合簡介，讓定位後的穴位與穴位卡清楚可見。
+      if (win.matchMedia && win.matchMedia('(max-width: 640px)').matches) {
+        vesselIntroOpen = false;
+        applyVesselIntroOpen();
+      }
+      syncVesselIntroSpace();
+    });
+    if (typeof win.ResizeObserver === 'function') {
+      const vro = new win.ResizeObserver(() => syncVesselIntroSpace());
+      if (vesselIntro3d.parentElement) vro.observe(vesselIntro3d.parentElement);
+      if (card3d) vro.observe(card3d);
+    }
+    if (typeof win.MutationObserver === 'function' && card3d) {
+      const vmo = new win.MutationObserver(() => syncVesselIntroSpace());
+      vmo.observe(card3d, { attributes: true, attributeFilter: ['hidden', 'class'], childList: true, subtree: true, characterData: true });
+    }
+    if (win.addEventListener) win.addEventListener('resize', syncVesselIntroSpace);
+  }
+
 
   /** 依「上一穴／下一穴」使用的經絡順序，取該經在網站上收錄的第一個穴位。 */
   function first3dMeridianPoint(id) {
@@ -2212,6 +2340,7 @@ function mount(doc, win) {
     if (wanted) {
       const p = state.byCode.get(wanted);
       if (merSel3d) merSel3d.value = p.meridianId || 'all';
+      update3dVesselIntro(p.meridianId || 'all');
       show3dCard(wanted);
     }
     if (viewer3d && viewer3d.isReady()) {
@@ -2219,6 +2348,7 @@ function mount(doc, win) {
       viewer3d.resize();
       if (wanted) {
         viewer3d.setMeridian(state.byCode.get(wanted).meridianId || 'all');
+        update3dVesselIntro(state.byCode.get(wanted).meridianId || 'all');
         viewer3d.focusCode(wanted, { syncMeridian: false });
       } else {
         apply3dFilter(merSel3d ? merSel3d.value : 'all');
@@ -2929,6 +3059,7 @@ function mount(doc, win) {
     set3dSearchOpen(false);
     if (view3d && view3d.hidden) return;
     if (merSel3d) merSel3d.value = p.meridianId || 'all';
+    update3dVesselIntro(p.meridianId || 'all');
     show3dCard(code);
     win.history.replaceState(null, '', win.location.pathname + win.location.search + '#/3d/' + encodeURIComponent(code));
     if (viewer3d && viewer3d.isReady()) {
