@@ -129,7 +129,8 @@ public class PublicDownloadRoutesTest {
         assertTrue(body.contains("java -jar SysHelper-core.jar"));
         assertFalse("執行指令不再加 -Xdock", body.contains("-Xdock"));
         assertFalse("指令只該出現精簡版檔名", body.contains("<code class=\"download-cmd\">java -jar SysHelper.jar"));
-        assertTrue(body.contains("設定 → 外掛"));
+        assertTrue(body.contains("工具 → 工具管理"));
+assertFalse(body.contains("設定 → 外掛"));
         assertTrue("要明說精簡版不含任何外掛", body.contains("不含任何外掛工具"));
         assertTrue(body.contains("下載安裝"));
         // 下載視窗只留精簡版：不顯示完整版連結與 Windows 版
