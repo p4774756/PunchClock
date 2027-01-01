@@ -2470,11 +2470,27 @@ function mount(doc, win) {
     if (e.defaultPrevented) return;
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (view3d && !view3d.hidden) {
-      if (isTyping(e.target)) return;
+      // 從下拉選單選完經脈後焦點會留在選單上；此選單的方向鍵仍用於操作 3D，
+      // 搜尋框等其他輸入欄位與下拉選單則維持原本的輸入操作。
+      const onMerSel3d = !!merSel3d && e.target === merSel3d;
+      if (!onMerSel3d && isTyping(e.target)) return;
+      if (e.isComposing) return;
       if (e.key === 'Escape' || e.key === 'Esc') {
         e.preventDefault();
         escape3d();
         return;
+      }
+      const up3d = e.key === 'ArrowUp' || e.key === 'Up';
+      const down3d = e.key === 'ArrowDown' || e.key === 'Down';
+      const inSearch3d = !!(e.target && e.target.closest && e.target.closest('[data-mer-3d-search-box]'));
+      if ((up3d || down3d) && !e.shiftKey && !inSearch3d && !overlayOpen() && merSel3d) {
+        e.preventDefault();
+        cycle3dMeridian(down3d ? 1 : -1);
+        return;
+      }
+      if (onMerSel3d && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.shiftKey) {
+        // 不讓瀏覽器把經脈選單改成上一項／下一項
+        e.preventDefault();
       }
       if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.shiftKey && active3dCode && card3d && !card3d.hidden) {
         e.preventDefault();
@@ -2608,6 +2624,25 @@ function mount(doc, win) {
     }
     request3dFilter(val);
   });
+
+  /** ↑／↓：依下拉選單順序切換上一條／下一條經脈（含全部經絡、奇經、經外奇穴；不含依部位），到底後循環。 */
+  function cycle3dMeridian(dir) {
+    if (!merSel3d) return;
+    const opts = Array.from(merSel3d.options);
+    const n = opts.length;
+    let i = merSel3d.selectedIndex;
+    if (i < 0) i = dir > 0 ? -1 : 0;
+    for (let step = 1; step <= n; step++) {
+      const idx = (((i + dir * step) % n) + n) % n;
+      const o = opts[idx];
+      if (o.disabled || String(o.value).startsWith('region:')) continue;
+      if (idx === merSel3d.selectedIndex) return;
+      merSel3d.value = o.value;
+      // 與手動從下拉選單選擇走同一條流程
+      merSel3d.dispatchEvent(new win.Event('change', { bubbles: true }));
+      return;
+    }
+  }
 
   /* ── 選經絡時避免卡住畫面：若裸身表面加速結構還沒在背景建好，
      先讓下拉選單收起、顯示「繪製經絡中…」，再分段建置，完成後才畫經絡線。
