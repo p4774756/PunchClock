@@ -1478,3 +1478,120 @@ button.mer-qg-yt { font-family: inherit; font-size: inherit; line-height: inheri
     .mer-3d-vessel-intro.is-regular.is-open { max-width: min(440px, calc(100% - 74px)); }
   }
 }
+
+/* ── 服裝面板改版：外罩／內衣褲分頁、職業卡片、手機底部面板 ── */
+.mer-3d-outfit-panel {
+  max-width: 360px;
+  background: rgba(8, 12, 22, 0.88);
+  overflow: visible;
+  gap: 0.45rem;
+}
+.mer-3d-outfit-head { gap: 0.4rem; }
+.mer-3d-outfit-head .mer-3d-outfit-title { margin-right: auto; }
+.mer-3d-hair-toggle {
+  appearance: none;
+  border: 1px solid rgba(190, 214, 240, 0.50);
+  background: rgba(10, 14, 24, 0.72);
+  color: #f2f6fb;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.74rem;
+  padding: 0.12rem 0.55rem;
+  min-height: 28px;
+  cursor: pointer;
+}
+.mer-3d-hair-toggle.is-on {
+  background: rgba(28, 78, 150, 0.88);
+  border-color: var(--m-cyan);
+  color: var(--m-yellow);
+}
+.mer-3d-cloth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.3rem;
+}
+.mer-3d-cloth-tab {
+  appearance: none;
+  border: 1px solid rgba(190, 214, 240, 0.45);
+  background: rgba(10, 14, 24, 0.72);
+  color: #f2f6fb;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.86rem;
+  min-height: 34px;
+  cursor: pointer;
+}
+.mer-3d-cloth-tab.is-on {
+  background: rgba(28, 78, 150, 0.92);
+  border-color: var(--m-cyan);
+  color: var(--m-yellow);
+  box-shadow: inset 0 0 0 1px rgba(103, 232, 249, 0.35);
+}
+.mer-3d-cloth-tab:focus-visible,
+.mer-3d-style-card:focus-visible,
+.mer-3d-hair-toggle:focus-visible { outline: 2px solid var(--m-cyan); outline-offset: 2px; }
+.mer-3d-style-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+.mer-3d-style-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.mer-3d-style-card {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  min-height: 68px;
+  padding: 0.28rem 0.15rem 0.32rem;
+  border: 1px solid rgba(190, 214, 240, 0.42);
+  border-radius: 8px;
+  background: rgba(10, 14, 24, 0.78);
+  color: #f2f6fb;
+  font: inherit;
+  font-size: 0.72rem;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.mer-3d-style-card.is-on {
+  background: rgba(28, 78, 150, 0.92);
+  border-color: var(--m-cyan);
+  color: var(--m-yellow);
+  box-shadow: 0 0 0 1px rgba(253, 224, 71, 0.35);
+}
+.mer-3d-style-icon { width: 36px; height: 34px; display: block; }
+.mer-3d-uw-icon {
+  width: 28px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1.5px solid currentColor;
+  display: block;
+  opacity: 0.9;
+}
+.mer-3d-style-options { display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.45rem; }
+.mer-3d-option-block { display: flex; flex-direction: column; gap: 0.25rem; }
+.mer-3d-option-label { color: var(--m-yellow); font-size: 0.8rem; display: flex; align-items: center; gap: 0.4rem; }
+.mer-3d-option-label .mer-3d-swatch-name { margin-left: auto; }
+.mer-3d-outfit-panel .mer-3d-slider { width: 100%; }
+.mer-3d-outfit-panel .mer-3d-op-chips { display: flex; flex-wrap: wrap; gap: 0.28rem; }
+.mer-3d-opaque-note { margin: 0; color: var(--m-cyan); font-size: 0.74rem; line-height: 1.35; }
+.mer-3d-outfit-panel .mer-3d-credit { margin: 0.15rem 0 0; }
+.mer-3d-cloth-pane[hidden],
+.mer-3d-option-block[hidden],
+.mer-3d-opaque-note[hidden] { display: none !important; }
+
+@media (max-width: 759px) {
+  .mer-3d-outfit-panel {
+    top: auto;
+    bottom: 0.35rem;
+    left: 0.35rem;
+    right: 0.35rem;
+    max-width: none;
+    max-height: min(72vh, 560px);
+    overflow-y: auto;
+    border-radius: 14px 14px 10px 10px;
+    background: rgba(8, 12, 22, 0.94);
+  }
+  .mer-3d-style-card { min-height: 64px; }
+}
