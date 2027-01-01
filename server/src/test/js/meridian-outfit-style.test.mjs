@@ -58,25 +58,22 @@ test('localStorage 讀寫：正常值保留，無效值與無法存取時回到�
 test('服裝面板：外罩顏色、內衣褲材質與顏色都在面板內，色票有 title 與 aria-label', () => {
   const html = read('meridian.html');
   const panel = html.slice(html.indexOf('data-mer-3d-outfit-panel'), html.indexOf('data-mer-3d-loading'));
-  for (const c of mod.COVERUP_COLORS) {
-    assert.ok(panel.includes('data-mer-3d-cover-color="' + c.id + '"'), c.id);
-    assert.ok(panel.includes('aria-label="外罩顏色：' + c.label + '"'), c.label);
-    assert.ok(panel.includes('style="--sw:' + c.hex + '"'), c.hex);
-  }
+  assert.ok(panel.includes('data-mer-3d-cover-colors'), '外罩顏色容器');
+  assert.ok(panel.includes('data-mer-3d-cloth-tab="outer"'));
+  assert.ok(panel.includes('data-mer-3d-cloth-tab="inner"'));
   for (const c of mod.UNDERWEAR_COLORS) {
     assert.ok(panel.includes('data-mer-3d-uw-color="' + c.id + '"'), c.id);
     assert.ok(panel.includes('aria-label="內衣褲顏色：' + c.label + '"'), c.label);
   }
   for (const f of mod.UNDERWEAR_FABRICS) assert.ok(panel.includes('data-mer-3d-uw-fabric="' + f.id + '"'), f.id);
-  assert.equal((panel.match(/data-mer-3d-cover-color="/g) || []).length, 8);
   assert.equal((panel.match(/data-mer-3d-uw-color="/g) || []).length, 7);
   assert.ok(panel.includes('mer-3d-credit'), '素材標示仍在服裝面板內');
-  assert.ok(panel.indexOf('>外罩顏色<') < panel.indexOf('>外罩不透明度<'));
+  assert.ok(panel.indexOf('顏色') < panel.indexOf('不透明度'));
   assert.ok(panel.indexOf('內衣褲材質') < panel.indexOf('內衣褲顏色'));
   assert.ok(panel.indexOf('內衣褲顏色') < panel.indexOf('mer-3d-credit'));
   const css = read('css/meridian-pwa.css');
   assert.match(css, /\.mer-3d-swatch\.is-on/);
-  assert.match(css, /\.mer-3d-outfit-panel \{[^}]*max-height: calc\(100% - 0\.9rem\);[^}]*overflow-y: auto;/);
+  assert.match(css, /\.mer-3d-cloth-tab\.is-on/);
 });
 
 test('前端會記住並套用服裝顏色與內衣褲選擇，透明肩帶不換色', () => {
@@ -88,7 +85,7 @@ test('前端會記住並套用服裝顏色與內衣褲選擇，透明肩帶不�
   const js = read('js/meridian-3d.js');
   assert.match(js, /bikini_\(top\|bottom\)/);
   assert.match(js, /const MODEL_URL = '\/meridian-data\/model\/meridian-white-bikini-v19\.glb';/);
-  assert.match(read('meridian-sw.js'), /meridian-v97-/);
+  assert.match(read('meridian-sw.js'), /meridian-v98-/);
   assert.match(read('meridian-sw.js'), /const MODEL_CACHE = 'meridian-model-v19';/);
 });
 
@@ -132,10 +129,9 @@ test('服裝面板：內衣褲造型選項排在內衣褲材質上方，四款�
   const panel = html.slice(html.indexOf('data-mer-3d-outfit-panel'), html.indexOf('data-mer-3d-loading'));
   for (const s of mod.UNDERWEAR_STYLES) {
     assert.ok(panel.includes('data-mer-3d-uw-style="' + s.id + '"'), s.id);
-    assert.ok(panel.includes('>' + s.label + '</button>'), s.label);
+    assert.ok(panel.includes(s.label), s.label);
   }
   assert.equal((panel.match(/data-mer-3d-uw-style="/g) || []).length, 4);
-  assert.ok(panel.indexOf('內衣褲造型') < panel.indexOf('內衣褲材質'));
   assert.ok(panel.indexOf('內衣褲材質') < panel.indexOf('內衣褲顏色'));
   for (const f of mod.UNDERWEAR_FABRICS) assert.ok(panel.includes('data-mer-3d-uw-fabric="' + f.id + '"'), f.id);
 });
@@ -164,7 +160,7 @@ test('v19 模型含三款新的內衣褲網格，沿用綁定與內衣褲材質�
   assert.equal(existsSync(join(publicRoot, 'meridian-data/model/meridian-white-bikini-v17.glb')), false);
   assert.match(read('js/meridian-3d.js'), /const MODEL_URL = '\/meridian-data\/model\/meridian-white-bikini-v19\.glb';/);
   assert.match(read('meridian-sw.js'), /const MODEL_CACHE = 'meridian-model-v19';/);
-  assert.match(read('meridian-sw.js'), /meridian-v97-/);
+  assert.match(read('meridian-sw.js'), /meridian-v98-/);
 });
 
 test('切換造型時只顯示該款內衣褲，運動款與平口抹胸隱藏肩帶，且內衣褲仍不寫入深度', () => {

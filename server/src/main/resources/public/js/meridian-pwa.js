@@ -6,6 +6,7 @@
  */
 
 import { mountQigongGlossary } from './meridian-qigong-glossary.js';
+import { OCCUPATION_PALETTES, normalizeOccupation, normalizeOccupationColor, occupationOf } from './meridian-outfits.js';
 import { decideStaleModuleRecovery, isStaleModuleError } from './meridian-stale-module.js';
 
 export const DATA_URL = '/meridian-data/acupoints.json';
@@ -976,7 +977,7 @@ function mount(doc, win) {
   let anatomyState3d = { skin: 'opaque', muscles: false, skeleton: false, organs: false, active: false };
   const posePresetBtns3d = Array.from(doc.querySelectorAll('[data-mer-3d-pose-preset]'));
   const poseSliders3d = Array.from(doc.querySelectorAll('[data-mer-3d-pose-slider]'));
-  let activeOutfit3d = 'dress';
+  let activeOutfit3d = 'nurse';
   // 服裝面板：外罩顏色、內衣褲顏色與材質（記在 localStorage，值無效時回到預設）
   const OUTFIT_STYLE_KEYS_3D = {
     coverupColor: 'meridian-coverup-color',
@@ -991,7 +992,12 @@ function mount(doc, win) {
     if (!v) return fallback;
     return Array.from(doc.querySelectorAll('[' + attr + ']')).some((b) => b.getAttribute(attr) === v) ? v : fallback;
   }
-  outfitStyle3d.coverupColor = storedOutfitStyle3d(OUTFIT_STYLE_KEYS_3D.coverupColor, 'data-mer-3d-cover-color', 'ivory');
+  const OUTFIT_ID_KEY_3D = 'meridian-outfit';
+  function storedRaw3d(key) {
+    try { return win.localStorage.getItem(key); } catch (e) { return null; }
+  }
+  activeOutfit3d = normalizeOccupation(storedRaw3d(OUTFIT_ID_KEY_3D) || 'nurse');
+  outfitStyle3d.coverupColor = normalizeOccupationColor(activeOutfit3d, storedRaw3d(OUTFIT_STYLE_KEYS_3D.coverupColor));
   outfitStyle3d.underwearColor = storedOutfitStyle3d(OUTFIT_STYLE_KEYS_3D.underwearColor, 'data-mer-3d-uw-color', 'white');
   outfitStyle3d.underwearFabric = storedOutfitStyle3d(OUTFIT_STYLE_KEYS_3D.underwearFabric, 'data-mer-3d-uw-fabric', 'cotton');
   outfitStyle3d.underwearStyle = storedOutfitStyle3d(OUTFIT_STYLE_KEYS_3D.underwearStyle, 'data-mer-3d-uw-style', 'classic');
@@ -1034,6 +1040,54 @@ function mount(doc, win) {
   updateSwatchUI3d('data-mer-3d-uw-color', 'data-mer-3d-uw-color-name', outfitStyle3d.underwearColor);
   updateFabricUI3d(outfitStyle3d.underwearFabric);
   updateUwStyleUI3d(outfitStyle3d.underwearStyle);
+
+  function renderCoverColors3d() {
+    const box = doc.querySelector('[data-mer-3d-cover-colors]');
+    if (!box) return;
+    const palette = OCCUPATION_PALETTES[activeOutfit3d] || OCCUPATION_PALETTES.nurse;
+    outfitStyle3d.coverupColor = normalizeOccupationColor(activeOutfit3d, outfitStyle3d.coverupColor);
+    box.innerHTML = '';
+    for (const c of palette) {
+      const b = doc.createElement('button');
+      b.type = 'button';
+      b.className = 'mer-3d-swatch';
+      b.setAttribute('data-mer-3d-cover-color', c.id);
+      b.style.setProperty('--sw', c.hex);
+      b.title = c.label;
+      b.setAttribute('aria-label', '外罩顏色：' + c.label);
+      b.setAttribute('aria-pressed', 'false');
+      box.appendChild(b);
+    }
+    updateSwatchUI3d('data-mer-3d-cover-color', 'data-mer-3d-cover-color-name', outfitStyle3d.coverupColor);
+  }
+  function syncOpacityLock3d() {
+    const locked = !!occupationOf(activeOutfit3d).opaque;
+    const block = doc.querySelector('[data-mer-3d-opacity-block]');
+    const note = doc.querySelector('[data-mer-3d-opaque-note]');
+    if (block) block.hidden = locked;
+    if (note) note.hidden = !locked;
+    if (opSlider3d) {
+      opSlider3d.disabled = locked;
+      if (locked) opSlider3d.value = '100';
+    }
+    doc.querySelectorAll('[data-mer-3d-op-preset]').forEach((b) => { b.disabled = locked; });
+    if (locked) updateOpacityUI(100);
+  }
+  function setClothTab3d(tab) {
+    const next = tab === 'inner' ? 'inner' : 'outer';
+    doc.querySelectorAll('[data-mer-3d-cloth-tab]').forEach((b) => {
+      const on = b.getAttribute('data-mer-3d-cloth-tab') === next;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+    doc.querySelectorAll('[data-mer-3d-cloth-pane]').forEach((pane) => {
+      pane.hidden = pane.getAttribute('data-mer-3d-cloth-pane') !== next;
+    });
+  }
+  renderCoverColors3d();
+  syncOpacityLock3d();
+  updateOutfitUI(activeOutfit3d);
+
   let poseState3d = { armRaise: 0, armForward: 0, legSpread: 0, kneeBend: 0, elbowFlex: 0, armRotate: 0 };
   const POSE_PRESETS_3D = {
     neutral: { armRaise: 0, armForward: 0, legSpread: 0, kneeBend: 0, elbowFlex: 0, armRotate: 0 },
@@ -1915,12 +1969,14 @@ function mount(doc, win) {
   }
 
   function updateOutfitUI(id) {
-    activeOutfit3d = id || 'dress';
+    activeOutfit3d = normalizeOccupation(id || activeOutfit3d);
     for (const b of outfitBtns3d) {
       const on = b.getAttribute('data-mer-3d-outfit') === activeOutfit3d;
       b.classList.toggle('is-on', on);
       b.setAttribute('aria-pressed', String(on));
     }
+    if (typeof renderCoverColors3d === 'function') renderCoverColors3d();
+    if (typeof syncOpacityLock3d === 'function') syncOpacityLock3d();
   }
 
   function updatePoseUI(pose) {
@@ -2755,7 +2811,7 @@ function mount(doc, win) {
     hairOn3d = !hairOn3d;
     hairBtn3d.classList.toggle('is-on', hairOn3d);
     hairBtn3d.setAttribute('aria-pressed', String(hairOn3d));
-    hairBtn3d.textContent = hairOn3d ? '開' : '關';
+    hairBtn3d.textContent = hairOn3d ? '頭髮 開' : '頭髮 關';
     if (viewer3d && viewer3d.isReady()) viewer3d.setHairVisible(hairOn3d);
   });
   if (merSel3d) merSel3d.addEventListener('change', () => {
@@ -2879,8 +2935,14 @@ function mount(doc, win) {
       setViewPanelOpen(false); // 選好視角就自動收合，手機上比較順手
       return;
     }
+    const tabBtn = e.target.closest('[data-mer-3d-cloth-tab]');
+    if (tabBtn) {
+      setClothTab3d(tabBtn.getAttribute('data-mer-3d-cloth-tab'));
+      return;
+    }
     const oBtn = e.target.closest('[data-mer-3d-op-preset]');
     if (oBtn) {
+      if (occupationOf(activeOutfit3d).opaque || oBtn.disabled) return;
       const v = Number(oBtn.getAttribute('data-mer-3d-op-preset'));
       updateOpacityUI(v);
       if (viewer3d && viewer3d.isReady()) viewer3d.setCoverupOpacity(v / 100);
@@ -2888,8 +2950,11 @@ function mount(doc, win) {
     }
     const fitBtn = e.target.closest('[data-mer-3d-outfit]');
     if (fitBtn) {
-      const id = fitBtn.getAttribute('data-mer-3d-outfit');
+      const id = normalizeOccupation(fitBtn.getAttribute('data-mer-3d-outfit'));
       updateOutfitUI(id);
+      saveOutfitStyle3d(OUTFIT_ID_KEY_3D, id);
+      outfitStyle3d.coverupColor = normalizeOccupationColor(id, outfitStyle3d.coverupColor);
+      saveOutfitStyle3d(OUTFIT_STYLE_KEYS_3D.coverupColor, outfitStyle3d.coverupColor);
       if (viewer3d && viewer3d.isReady() && typeof viewer3d.setOutfit === 'function') {
         viewer3d.setOutfit(id);
       } else if (opSlider3d && Number(opSlider3d.value) <= 0) {
@@ -2991,6 +3056,12 @@ function mount(doc, win) {
     });
   }
   if (opSlider3d) opSlider3d.addEventListener('input', () => {
+    if (occupationOf(activeOutfit3d).opaque) {
+      opSlider3d.value = '100';
+      updateOpacityUI(100);
+      if (viewer3d && viewer3d.isReady()) viewer3d.setCoverupOpacity(1);
+      return;
+    }
     const v = Number(opSlider3d.value);
     updateOpacityUI(v);
     if (viewer3d && viewer3d.isReady()) viewer3d.setCoverupOpacity(v / 100);

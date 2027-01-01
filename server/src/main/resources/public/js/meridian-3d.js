@@ -2,6 +2,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 import { buildGarmentGeometry } from './meridian-garments.js';
+import { buildOccupationPieces, normalizeOccupation, occupationOf, occupationColorHex, normalizeOccupationColor, DEFAULT_OCCUPATION, OCCUPATION_OUTFITS } from './meridian-outfits.js';
 
 const MODEL_URL = '/meridian-data/model/meridian-white-bikini-v19.glb';
 // gzip 傳輸常沒有 Content-Length（或只給壓縮後大小），瀏覽器收到的是解壓後的位元組，因此以已知的原始大小為準。
@@ -73,7 +74,8 @@ export const OUTFIT_DEFS = Object.freeze([
   Object.freeze({ id: 'cardigan', label: '針織裙',   meshes: Object.freeze(['Human.coverup_cardigan_top', 'Human.coverup_cardigan_skirt']) }),
   Object.freeze({ id: 'wrap',     label: '絲緞裹裙', meshes: Object.freeze(['Human.coverup_wrap_top', 'Human.coverup_wrap_skirt']) }),
 ]);
-export const DEFAULT_OUTFIT = 'dress';
+export const DEFAULT_OUTFIT = DEFAULT_OCCUPATION;
+export { OCCUPATION_OUTFITS, normalizeOccupation };
 const OUTFIT_IDS = new Set(OUTFIT_DEFS.map((o) => o.id));
 const MESH_TO_OUTFIT = new Map();
 for (const def of OUTFIT_DEFS) {
@@ -779,36 +781,109 @@ export function createMeridian3DViewer(opts) {
     renderOnce();
   }
 
+  const occupationMeshes = [];
+  let occupationsBuilt = false;
+
+  function outfitOpacityLocked() {
+    return !!occupationOf(activeOutfit).opaque;
+  }
+
+  function effectiveCoverupOpacity() {
+    return outfitOpacityLocked() ? 1 : coverupOpacity;
+  }
+
   function syncCoverupVisibility() {
-    const show = !anatomyActive && coverupOpacity > 0.005;
-    for (const cm of coverupMeshes) {
+    const op = effectiveCoverupOpacity();
+    const show = !anatomyActive && op > 0.005;
+    for (const cm of coverupMeshes) cm.visible = false;
+    for (const cm of occupationMeshes) {
       const oId = cm.userData && cm.userData.outfitId;
-      const isMatch = !oId || oId === activeOutfit;
-      cm.visible = show && isMatch;
-      cm.material.transparent = coverupOpacity < 0.995;
-      cm.material.opacity = coverupOpacity;
-      cm.material.depthWrite = coverupOpacity >= 0.98;
+      cm.visible = show && oId === activeOutfit;
+      cm.material.transparent = op < 0.995;
+      cm.material.opacity = op;
+      // 不寫入深度，穴位標記與經絡線才能畫在衣服上（與內衣褲相同）。
+      cm.material.depthWrite = false;
       cm.material.needsUpdate = true;
     }
   }
 
   function applyCoverupOpacity(op) {
-    coverupOpacity = clamp(Number(op), 0, 1);
+    const v = clamp(Number(op), 0, 1);
+    coverupOpacity = outfitOpacityLocked() ? 1 : v;
     syncCoverupVisibility();
-    if (typeof onOpacityChange === 'function') onOpacityChange(coverupOpacity);
+    if (typeof onOpacityChange === 'function') onOpacityChange(effectiveCoverupOpacity());
     renderOnce();
   }
 
   function setOutfit(outfitId) {
-    const next = OUTFIT_IDS.has(outfitId) ? outfitId : DEFAULT_OUTFIT;
+    const next = normalizeOccupation(outfitId);
     activeOutfit = next;
-    const nextOp = nextOpacityOnOutfitSwitch(coverupOpacity);
+    let nextOp = nextOpacityOnOutfitSwitch(coverupOpacity);
+    if (outfitOpacityLocked()) nextOp = 1;
     const opChanged = Math.abs(nextOp - coverupOpacity) > 1e-4;
     coverupOpacity = nextOp;
+    ensureOccupationMeshes();
     syncCoverupVisibility();
-    if (opChanged && typeof onOpacityChange === 'function') onOpacityChange(coverupOpacity);
+    applyOccupationColors();
+    if (opChanged && typeof onOpacityChange === 'function') onOpacityChange(effectiveCoverupOpacity());
     if (typeof onOutfitChange === 'function') onOutfitChange(activeOutfit);
     renderOnce();
+  }
+
+  function occupationMaterial(role) {
+    const white = role === 'white';
+    return new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color(white ? '#f7f5f2' : '#d8d2c8'),
+      emissive: new THREE.Color(white ? '#f7f5f2' : '#d8d2c8'),
+      emissiveIntensity: 0.34,
+      roughness: white ? 0.78 : 0.82,
+      metalness: 0,
+      sheen: 0.18,
+      sheenRoughness: 0.8,
+      side: THREE.DoubleSide,
+      transparent: false,
+      opacity: 1,
+      depthWrite: false,
+      envMapIntensity: 0.28,
+    });
+  }
+
+  function ensureOccupationMeshes() {
+    if (occupationsBuilt) return;
+    const body = bodyMeshes[0];
+    if (!body || !body.isSkinnedMesh || !body.skeleton) return;
+    occupationsBuilt = true;
+    for (const def of OCCUPATION_OUTFITS) {
+      const pieces = buildOccupationPieces(body, def.id);
+      for (const piece of pieces) {
+        const mesh = new THREE.SkinnedMesh(piece.geometry, occupationMaterial(piece.role));
+        mesh.name = 'occupation_' + def.id + '_' + piece.role;
+        mesh.frustumCulled = false;
+        mesh.renderOrder = piece.role === 'white' ? 2 : 3;
+        mesh.userData = { outfitId: def.id, role: piece.role };
+        mesh.bind(body.skeleton, body.bindMatrix);
+        mesh.position.copy(body.position);
+        mesh.quaternion.copy(body.quaternion);
+        mesh.scale.copy(body.scale);
+        (body.parent || model).add(mesh);
+        occupationMeshes.push(mesh);
+      }
+    }
+  }
+
+  function applyOccupationColors() {
+    const hex = occupationColorHex(activeOutfit, coverupColor);
+    for (const cm of occupationMeshes) {
+      const role = cm.userData && cm.userData.role;
+      if (role === 'white') cm.material.color.set('#f6f4f0');
+      else if (role === 'accent') {
+        if (activeOutfit === 'student') cm.material.color.set('#243656');
+        else if (activeOutfit === 'flight') cm.material.color.set('#c45b6a');
+        else cm.material.color.set(hex);
+      } else if (role === 'secondary' && activeOutfit === 'doctor') cm.material.color.set('#d5e3ee');
+      else cm.material.color.set(hex);
+      if (cm.material.emissive) cm.material.emissive.copy(cm.material.color);
+    }
   }
 
   function resolveMeshOutfitId(obj) {
@@ -2490,6 +2565,7 @@ export function createMeridian3DViewer(opts) {
       scene.add(anatomyGroup);
       applyV16Materials(model);
       captureRestSkeleton(model);
+      ensureOccupationMeshes();
       applyCoverupOpacity(coverupOpacity);
       applyCoverupColor(coverupColor);
       applyUnderwearStyle();
@@ -2517,12 +2593,8 @@ export function createMeridian3DViewer(opts) {
 
 
   function applyCoverupColor(id) {
-    coverupColor = normalizeCoverupColor(id);
-    const hex = hexOf(COVERUP_COLORS, coverupColor);
-    for (const cm of coverupMeshes) {
-      if (!cm.material || !cm.material.color) continue;
-      cm.material.color.set(hex);
-    }
+    coverupColor = normalizeOccupationColor(activeOutfit, id);
+    applyOccupationColors();
     renderOnce();
     return coverupColor;
   }

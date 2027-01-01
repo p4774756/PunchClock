@@ -873,83 +873,92 @@
               <div class="mer-3d-pose-hint" aria-hidden="true"><span></span><span>內旋 ← 0° → 外旋</span></div>
             </div>
           </div>
-          <div class="mer-3d-pose-panel mer-3d-outfit-panel" id="mer-3d-outfit-panel" data-mer-3d-outfit-panel hidden aria-label="服裝與外罩不透明度">
-            <div class="mer-3d-pose-head">
+          <div class="mer-3d-pose-panel mer-3d-outfit-panel" id="mer-3d-outfit-panel" data-mer-3d-outfit-panel hidden aria-label="服裝">
+            <div class="mer-3d-pose-head mer-3d-outfit-head">
               <strong class="mer-3d-outfit-title">服裝</strong>
+              <button type="button" class="mer-3d-hair-toggle is-on" data-mer-3d-hair data-mer-3d-hair-toggle aria-pressed="true" title="隱藏頭髮以檢視上背與頭皮穴位">頭髮 開</button>
               <button type="button" class="mer-3d-card-close" data-mer-3d-outfit-close aria-label="收合服裝面板">×</button>
             </div>
-            <div class="mer-3d-outfit-row mer-3d-hair-row" role="group" aria-label="頭髮顯示">
-              <span class="mer-3d-outfit-label">頭髮</span>
-              <div class="mer-3d-outfit-chips">
-                <button type="button" class="mer-3d-chip is-on" data-mer-3d-hair data-mer-3d-hair-toggle aria-pressed="true" title="隱藏頭髮以檢視上背與頭皮穴位">開</button>
+            <div class="mer-3d-cloth-tabs" role="tablist" aria-label="服裝分類">
+              <button type="button" class="mer-3d-cloth-tab is-on" role="tab" id="mer-3d-tab-outer" data-mer-3d-cloth-tab="outer" aria-selected="true" aria-controls="mer-3d-pane-outer">外罩</button>
+              <button type="button" class="mer-3d-cloth-tab" role="tab" id="mer-3d-tab-inner" data-mer-3d-cloth-tab="inner" aria-selected="false" aria-controls="mer-3d-pane-inner">內衣褲</button>
+            </div>
+            <div class="mer-3d-cloth-pane" id="mer-3d-pane-outer" role="tabpanel" data-mer-3d-cloth-pane="outer" aria-labelledby="mer-3d-tab-outer">
+              <div class="mer-3d-style-grid" role="group" aria-label="職業外罩">
+                  <button type="button" class="mer-3d-style-card is-on" data-mer-3d-outfit="nurse" aria-pressed="true">
+                    <svg class="mer-3d-style-icon" viewBox="0 0 48 44" aria-hidden="true"><path d="M18 8h12l3 8v6h-4v16H19V22h-4v-6z" fill="#7ea7c4"/><path d="M22 8c0 3 4 3 4 0" fill="none" stroke="#f4f1ec" stroke-width="1.4"/><path d="M23 12h2v5h-2z" fill="#f4f1ec"/><path d="M24.2 13.2v2.6M23 14.5h2.4" stroke="#7ea7c4" stroke-width="0.7"/></svg>
+                    <span>護士</span>
+                  </button>
+                  <button type="button" class="mer-3d-style-card" data-mer-3d-outfit="student" aria-pressed="false">
+                    <svg class="mer-3d-style-icon" viewBox="0 0 48 44" aria-hidden="true"><path d="M17 9h14l2 7h-4v5H19v-5h-4z" fill="#f4f1ec"/><path d="M21 9l3 4 3-4" fill="none" stroke="#243656" stroke-width="1.3"/><path d="M19 21h10l3 16H16z" fill="#243656"/><path d="M22 22v14M26 22v14" stroke="#1a2740" stroke-width="0.6"/></svg>
+                    <span>學生制服</span>
+                  </button>
+                  <button type="button" class="mer-3d-style-card" data-mer-3d-outfit="office" aria-pressed="false">
+                    <svg class="mer-3d-style-icon" viewBox="0 0 48 44" aria-hidden="true"><path d="M16 9h16l2 8h-4v8H18v-8h-4z" fill="#3a3d45"/><path d="M22 9l2 6 2-6" fill="#f4f1ec"/><path d="M19 25h5v14h-5zM24 25h5v14h-5z" fill="#2c2f36"/></svg>
+                    <span>上班族套裝</span>
+                  </button>
+                  <button type="button" class="mer-3d-style-card" data-mer-3d-outfit="doctor" aria-pressed="false">
+                    <svg class="mer-3d-style-icon" viewBox="0 0 48 44" aria-hidden="true"><path d="M16 8h16l3 10h-4v22H17V18h-4z" fill="#f7f5f2" stroke="#c9c3ba" stroke-width="0.6"/><path d="M24 10v28" stroke="#d5d0c8" stroke-width="0.8"/><path d="M20 16h3v4h-3z" fill="#d5e3ee"/></svg>
+                    <span>醫師白袍</span>
+                  </button>
+                  <button type="button" class="mer-3d-style-card" data-mer-3d-outfit="flight" aria-pressed="false">
+                    <svg class="mer-3d-style-icon" viewBox="0 0 48 44" aria-hidden="true"><path d="M16 9h16l2 7h-4v8H18v-8h-4z" fill="#1f3154"/><path d="M21 9c1 4 5 4 6 0" fill="#c45b6a"/><path d="M18 24h12l3 15H15z" fill="#1f3154"/></svg>
+                    <span>空服員</span>
+                  </button>
+                  <button type="button" class="mer-3d-style-card" data-mer-3d-outfit="yoga" aria-pressed="false">
+                    <svg class="mer-3d-style-icon" viewBox="0 0 48 44" aria-hidden="true"><path d="M17 10h14l2 6h-3v10H18V16h-3z" fill="#7d9784"/><path d="M19 26h5v14h-4zM24 26h5l-1 14h-4z" fill="#6d8674"/></svg>
+                    <span>瑜珈老師</span>
+                  </button>
+              </div>
+              <div class="mer-3d-style-options" data-mer-3d-outer-options>
+                <div class="mer-3d-option-block">
+                  <div class="mer-3d-option-label">顏色 <span class="mer-3d-swatch-name" data-mer-3d-cover-color-name></span></div>
+                  <div class="mer-3d-swatches" data-mer-3d-cover-colors></div>
+                </div>
+                <div class="mer-3d-option-block" data-mer-3d-opacity-block>
+                  <div class="mer-3d-option-label"><label for="mer-3d-opacity">外罩不透明度</label> <span class="mer-3d-opacity-val" data-mer-3d-opacity-val>100%</span></div>
+                  <input id="mer-3d-opacity" class="mer-3d-slider" type="range" min="0" max="100" step="1" value="100" data-mer-3d-opacity>
+                  <div class="mer-3d-op-chips" role="group" aria-label="不透明度快速切換">
+                    <button type="button" class="mer-3d-chip is-on" data-mer-3d-op-preset="100">套裝 100%</button>
+                    <button type="button" class="mer-3d-chip" data-mer-3d-op-preset="45">半透 45%</button>
+                    <button type="button" class="mer-3d-chip" data-mer-3d-op-preset="0">比基尼 0%</button>
+                  </div>
+                </div>
+                <p class="mer-3d-opaque-note" data-mer-3d-opaque-note hidden>學生制服固定不透明，不提供半透或比基尼。</p>
               </div>
             </div>
-    <div class="mer-3d-outfit-row" role="group" aria-label="外罩款式">
-                <span class="mer-3d-outfit-label">外罩</span>
-                <div class="mer-3d-outfit-chips">
-                  <button type="button" class="mer-3d-chip is-on" data-mer-3d-outfit="dress" aria-pressed="true">洋裝</button>
-                  <button type="button" class="mer-3d-chip" data-mer-3d-outfit="shirt" aria-pressed="false">襯衫</button>
-                  <button type="button" class="mer-3d-chip" data-mer-3d-outfit="cardigan" aria-pressed="false">針織裙</button>
-                  <button type="button" class="mer-3d-chip" data-mer-3d-outfit="wrap" aria-pressed="false">絲緞裹裙</button>
+            <div class="mer-3d-cloth-pane" id="mer-3d-pane-inner" role="tabpanel" data-mer-3d-cloth-pane="inner" aria-labelledby="mer-3d-tab-inner" hidden>
+              <div class="mer-3d-style-grid mer-3d-style-grid-4" role="group" aria-label="內衣褲造型">
+                  <button type="button" class="mer-3d-style-card is-on" data-mer-3d-uw-style="classic" aria-pressed="true"><svg class="mer-3d-style-icon" viewBox="0 0 48 36" aria-hidden="true"><path d="M14 8c4 6 16 6 20 0v8c-2 8-6 12-10 14-4-2-8-6-10-14z" fill="#d9c7b8"/><path d="M16 6c2 4 5 5 8 5s6-1 8-5" fill="none" stroke="#f4efe8" stroke-width="1.4"/></svg><span>經典款</span></button>
+                  <button type="button" class="mer-3d-style-card" data-mer-3d-uw-style="triangle" aria-pressed="false"><svg class="mer-3d-style-icon" viewBox="0 0 48 36" aria-hidden="true"><path d="M12 7l12 8 12-8" fill="none" stroke="#f4efe8" stroke-width="1.3"/><path d="M16 14h16l-8 14z" fill="#d7b7b0"/></svg><span>細帶三角</span></button>
+                  <button type="button" class="mer-3d-style-card" data-mer-3d-uw-style="sport" aria-pressed="false"><svg class="mer-3d-style-icon" viewBox="0 0 48 36" aria-hidden="true"><path d="M13 10h22v12c0 4-4 7-11 7s-11-3-11-7z" fill="#8aa0b5"/><path d="M18 10v-4M30 10v-4" stroke="#d7e2ee" stroke-width="1.6"/></svg><span>運動款</span></button>
+                  <button type="button" class="mer-3d-style-card" data-mer-3d-uw-style="bandeau" aria-pressed="false"><svg class="mer-3d-style-icon" viewBox="0 0 48 36" aria-hidden="true"><rect x="12" y="12" width="24" height="12" rx="3" fill="#c9b39a"/></svg><span>平口抹胸</span></button>
+              </div>
+              <div class="mer-3d-style-options">
+                <div class="mer-3d-option-block">
+                  <div class="mer-3d-option-label">材質</div>
+                  <div class="mer-3d-outfit-chips" role="group" aria-label="內衣褲材質">
+                    <button type="button" class="mer-3d-chip is-on" data-mer-3d-uw-fabric="cotton" aria-pressed="true">柔棉</button>
+                    <button type="button" class="mer-3d-chip" data-mer-3d-uw-fabric="satin" aria-pressed="false">絲緞</button>
+                    <button type="button" class="mer-3d-chip" data-mer-3d-uw-fabric="lace" aria-pressed="false">蕾絲</button>
+                    <button type="button" class="mer-3d-chip" data-mer-3d-uw-fabric="rib" aria-pressed="false">羅紋</button>
+                  </div>
+                </div>
+                <div class="mer-3d-option-block">
+                  <div class="mer-3d-option-label">顏色 <span class="mer-3d-swatch-name" data-mer-3d-uw-color-name>純白</span></div>
+                  <div class="mer-3d-swatches" data-mer-3d-uw-colors>
+                    <button type="button" class="mer-3d-swatch is-on" data-mer-3d-uw-color="white" style="--sw:#f7f4f0" title="純白" aria-label="內衣褲顏色：純白" aria-pressed="true"></button>
+                    <button type="button" class="mer-3d-swatch" data-mer-3d-uw-color="nude" style="--sw:#d8b39c" title="裸膚" aria-label="內衣褲顏色：裸膚" aria-pressed="false"></button>
+                    <button type="button" class="mer-3d-swatch" data-mer-3d-uw-color="pink" style="--sw:#d99ca6" title="柔霧粉" aria-label="內衣褲顏色：柔霧粉" aria-pressed="false"></button>
+                    <button type="button" class="mer-3d-swatch" data-mer-3d-uw-color="blue" style="--sw:#7a91aa" title="霧藍" aria-label="內衣褲顏色：霧藍" aria-pressed="false"></button>
+                    <button type="button" class="mer-3d-swatch" data-mer-3d-uw-color="wine" style="--sw:#761f2e" title="酒紅" aria-label="內衣褲顏色：酒紅" aria-pressed="false"></button>
+                    <button type="button" class="mer-3d-swatch" data-mer-3d-uw-color="green" style="--sw:#28463c" title="墨綠" aria-label="內衣褲顏色：墨綠" aria-pressed="false"></button>
+                    <button type="button" class="mer-3d-swatch" data-mer-3d-uw-color="black" style="--sw:#202228" title="曜石黑" aria-label="內衣褲顏色：曜石黑" aria-pressed="false"></button>
+                  </div>
                 </div>
               </div>
-              <div class="mer-3d-outfit-row mer-3d-swatch-row" role="group" aria-label="外罩顏色">
-                <span class="mer-3d-outfit-label">外罩顏色</span>
-                <div class="mer-3d-swatches" data-mer-3d-cover-colors>
-                  <button type="button" class="mer-3d-swatch is-on" data-mer-3d-cover-color="ivory" style="--sw:#f6f1ea" title="象牙白" aria-label="外罩顏色：象牙白" aria-pressed="true"></button>
-                  <button type="button" class="mer-3d-swatch" data-mer-3d-cover-color="oatmeal" style="--sw:#dfd1be" title="燕麥杏" aria-label="外罩顏色：燕麥杏" aria-pressed="false"></button>
-                  <button type="button" class="mer-3d-swatch" data-mer-3d-cover-color="rose" style="--sw:#c88e96" title="乾燥玫瑰" aria-label="外罩顏色：乾燥玫瑰" aria-pressed="false"></button>
-                  <button type="button" class="mer-3d-swatch" data-mer-3d-cover-color="sage" style="--sw:#8fa592" title="鼠尾草綠" aria-label="外罩顏色：鼠尾草綠" aria-pressed="false"></button>
-                  <button type="button" class="mer-3d-swatch" data-mer-3d-cover-color="mistblue" style="--sw:#7c95ad" title="霧霾藍" aria-label="外罩顏色：霧霾藍" aria-pressed="false"></button>
-                  <button type="button" class="mer-3d-swatch" data-mer-3d-cover-color="mocha" style="--sw:#8d654d" title="焦糖摩卡" aria-label="外罩顏色：焦糖摩卡" aria-pressed="false"></button>
-                  <button type="button" class="mer-3d-swatch" data-mer-3d-cover-color="wine" style="--sw:#7a2433" title="酒紅" aria-label="外罩顏色：酒紅" aria-pressed="false"></button>
-                  <button type="button" class="mer-3d-swatch" data-mer-3d-cover-color="charcoal" style="--sw:#26282e" title="炭黑" aria-label="外罩顏色：炭黑" aria-pressed="false"></button>
-                </div>
-                <span class="mer-3d-swatch-name" data-mer-3d-cover-color-name>象牙白</span>
-              </div>
-              <div class="mer-3d-opacity-row">
-                <label class="mer-3d-opacity-label" for="mer-3d-opacity">外罩不透明度</label>
-                <input id="mer-3d-opacity" class="mer-3d-slider" type="range" min="0" max="100" step="1" value="100" data-mer-3d-opacity>
-                <span class="mer-3d-opacity-val" data-mer-3d-opacity-val>100%</span>
-                <div class="mer-3d-op-chips" role="group" aria-label="不透明度快速切換">
-                  <button type="button" class="mer-3d-chip is-on" data-mer-3d-op-preset="100">套裝 100%</button>
-                  <button type="button" class="mer-3d-chip" data-mer-3d-op-preset="45">半透 45%</button>
-                  <button type="button" class="mer-3d-chip" data-mer-3d-op-preset="0">比基尼 0%</button>
-                </div>
-              </div>
-              <div class="mer-3d-outfit-section" aria-hidden="true"></div>
-              <div class="mer-3d-outfit-row" role="group" aria-label="內衣褲造型">
-                <span class="mer-3d-outfit-label">內衣褲造型</span>
-                <div class="mer-3d-outfit-chips">
-                  <button type="button" class="mer-3d-chip is-on" data-mer-3d-uw-style="classic" aria-pressed="true">經典款</button>
-                  <button type="button" class="mer-3d-chip" data-mer-3d-uw-style="triangle" aria-pressed="false">細帶三角</button>
-                  <button type="button" class="mer-3d-chip" data-mer-3d-uw-style="sport" aria-pressed="false">運動款</button>
-                  <button type="button" class="mer-3d-chip" data-mer-3d-uw-style="bandeau" aria-pressed="false">平口抹胸</button>
-                </div>
-              </div>
-              <div class="mer-3d-outfit-row" role="group" aria-label="內衣褲材質">
-                <span class="mer-3d-outfit-label">內衣褲材質</span>
-                <div class="mer-3d-outfit-chips">
-                  <button type="button" class="mer-3d-chip is-on" data-mer-3d-uw-fabric="cotton" aria-pressed="true">柔棉</button>
-                  <button type="button" class="mer-3d-chip" data-mer-3d-uw-fabric="satin" aria-pressed="false">絲緞</button>
-                  <button type="button" class="mer-3d-chip" data-mer-3d-uw-fabric="lace" aria-pressed="false">蕾絲</button>
-                  <button type="button" class="mer-3d-chip" data-mer-3d-uw-fabric="rib" aria-pressed="false">羅紋</button>
-                </div>
-              </div>
-              <div class="mer-3d-outfit-row mer-3d-swatch-row" role="group" aria-label="內衣褲顏色">
-                <span class="mer-3d-outfit-label">內衣褲顏色</span>
-                <div class="mer-3d-swatches" data-mer-3d-uw-colors>
-                  <button type="button" class="mer-3d-swatch is-on" data-mer-3d-uw-color="white" style="--sw:#f7f4f0" title="純白" aria-label="內衣褲顏色：純白" aria-pressed="true"></button>
-                  <button type="button" class="mer-3d-swatch" data-mer-3d-uw-color="nude" style="--sw:#d8b39c" title="裸膚" aria-label="內衣褲顏色：裸膚" aria-pressed="false"></button>
-                  <button type="button" class="mer-3d-swatch" data-mer-3d-uw-color="pink" style="--sw:#d99ca6" title="柔霧粉" aria-label="內衣褲顏色：柔霧粉" aria-pressed="false"></button>
-                  <button type="button" class="mer-3d-swatch" data-mer-3d-uw-color="blue" style="--sw:#7a91aa" title="霧藍" aria-label="內衣褲顏色：霧藍" aria-pressed="false"></button>
-                  <button type="button" class="mer-3d-swatch" data-mer-3d-uw-color="wine" style="--sw:#761f2e" title="酒紅" aria-label="內衣褲顏色：酒紅" aria-pressed="false"></button>
-                  <button type="button" class="mer-3d-swatch" data-mer-3d-uw-color="green" style="--sw:#28463c" title="墨綠" aria-label="內衣褲顏色：墨綠" aria-pressed="false"></button>
-                  <button type="button" class="mer-3d-swatch" data-mer-3d-uw-color="black" style="--sw:#202228" title="曜石黑" aria-label="內衣褲顏色：曜石黑" aria-pressed="false"></button>
-                </div>
-                <span class="mer-3d-swatch-name" data-mer-3d-uw-color-name>純白</span>
-              </div>
-              <p class="mer-3d-credit">髮型素材：<a href="https://static.makehumancommunity.org/assets/assetpacks/hair02.html" target="_blank" rel="noopener noreferrer">elvs_50s_updo by Elvaerwyn</a>（CC-BY）｜共 364 穴<span class="mer-3d-credit-nowrap">（675 點位）</span></p>
+            </div>
+            <p class="mer-3d-credit">髮型素材：<a href="https://static.makehumancommunity.org/assets/assetpacks/hair02.html" target="_blank" rel="noopener noreferrer">elvs_50s_updo by Elvaerwyn</a>（CC-BY）｜共 364 穴<span class="mer-3d-credit-nowrap">（675 點位）</span></p>
           </div>
           <div class="mer-3d-pose-panel mer-3d-layers-panel" id="mer-3d-layers-panel" data-mer-3d-layers-panel hidden aria-label="解剖圖層控制">
             <div class="mer-3d-pose-head">
