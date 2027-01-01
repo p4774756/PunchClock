@@ -48,9 +48,10 @@ test('服裝面板分成外罩與內衣褲，學生制服會鎖住不透明度�
   assert.match(pwa, /occupationOf\(activeOutfit3d\)\.opaque/);
   const js = read('js/meridian-3d.js');
   assert.match(js, /outfitOpacityLocked/);
-  assert.match(js, /cm\.material\.depthWrite = false/);
+  assert.match(js, /mat\.depthWrite = opaque;/, '不透明外罩須遮住底下的經絡與穴位');
+  assert.match(js, /mat\.stencilWrite = opaque;/, '外罩標記被衣物覆蓋的區域');
   const sw = read('meridian-sw.js');
-  assert.match(sw, /meridian-v104-/);
+  assert.match(sw, /meridian-v105-/);
   assert.ok(sw.includes("JS_BASE + '/meridian-outfits.js',"));
   assert.ok(sw.includes("url.pathname === JS_BASE + '/meridian-outfits.js'"));
 });
@@ -67,4 +68,16 @@ test('各職業外罩皆採立體剪裁幾何且拉桿與短視窗面板樣式�
   assert.match(css, /\.mer-3d-outfit-panel \.mer-3d-slider \{[\s\S]*?flex:\s*0 0 auto;/, '不透明度拉桿在直向區塊中不可被 flex 拉高');
   assert.match(css, /::-webkit-slider-runnable-track/, '不透明度拉桿應有高對比軌道樣式');
   assert.match(css, /\.mer-3d-outfit-panel \{[\s\S]*?overflow-y:\s*auto;/, '短視窗時服裝面板應整塊可捲動避免裁切按鈕');
+});
+
+test('不透明外罩遮住經絡與穴位，半透明外罩保留變淡的線條', () => {
+  const js = read('js/meridian-3d.js');
+  const sync = js.slice(js.indexOf('function syncCoverupVisibility()'), js.indexOf('function applyCoverupOpacity('));
+  assert.match(sync, /const opaque = show && op >= 0\.995;/);
+  assert.match(sync, /cm\.renderOrder = show && !opaque \? 22 \+ baseOrder : baseOrder;/);
+  const occlusion = js.slice(js.indexOf('function syncClothingOcclusion()'), js.indexOf('function renderOnce()'));
+  assert.match(occlusion, /\[lineGroup, markerGroup\]/);
+  assert.match(occlusion, /THREE\.EqualStencilFunc/);
+  assert.match(occlusion, /throughCloth/);
+  assert.match(js, /syncClothingOcclusion\(\);\s*renderer\.render/);
 });
