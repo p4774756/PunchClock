@@ -789,11 +789,70 @@ export function createMeridian3DViewer(opts) {
     }
   }
 
+  const _clothPoint = new THREE.Vector3();
+  const _clothNormal = new THREE.Vector3();
+  let clothSelectedMarker = null;
+
+  function syncClothingOcclusion() {
+    const occlude = !anatomyActive && effectiveCoverupOpacity() >= 0.995
+      && occupationMeshes.some((m) => m.visible);
+    function maskOverlay(o) {
+      if (!o.isMesh || !o.material) return;
+      const mat = o.material;
+      if (mat.visible === false || o.userData.throughCloth) return;
+      mat.stencilWrite = occlude;
+      if (occlude) {
+        mat.stencilWriteMask = 0;
+        mat.stencilRef = 0;
+        mat.stencilFunc = THREE.EqualStencilFunc;
+        mat.stencilFail = THREE.KeepStencilOp;
+        mat.stencilZFail = THREE.KeepStencilOp;
+        mat.stencilZPass = THREE.KeepStencilOp;
+      }
+    }
+    for (const group of [lineGroup, markerGroup]) {
+      if (!group) continue;
+      group.traverse((o) => {
+        if (o.visible) maskOverlay(o);
+      });
+    }
+    if (selectRing) {
+      let ghost = selectRing.children.find((c) => c.userData.throughCloth);
+      if (!ghost) {
+        ghost = new THREE.Mesh(selectRing.geometry, new THREE.MeshBasicMaterial({
+          color: 0xfff3a6,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.42,
+          depthTest: false,
+          depthWrite: false,
+          stencilWrite: true,
+          stencilWriteMask: 0,
+          stencilRef: 1,
+          stencilFunc: THREE.EqualStencilFunc,
+        }));
+        ghost.userData.throughCloth = true;
+        ghost.renderOrder = 40;
+        ghost.raycast = () => {};
+        selectRing.add(ghost);
+      }
+      let facing = false;
+      if (occlude && selectRing.visible && clothSelectedMarker) {
+        selectRing.getWorldPosition(_clothPoint);
+        _clothNormal.copy(clothSelectedMarker.normal)
+          .transformDirection(markerGroup.matrixWorld);
+        facing = _clothNormal.dot(_clothPoint.subVectors(camera.position, _clothPoint).normalize()) > 0.15;
+      }
+      ghost.visible = facing;
+    }
+  }
+
   function renderOnce() {
     if (!renderer || !scene || !camera || disposed) return;
     if (selectRing && selectRing.visible) {
       selectRing.lookAt(camera.position);
     }
+    syncClothingOcclusion();
     renderer.render(scene, camera);
   }
 
@@ -861,8 +920,22 @@ export function createMeridian3DViewer(opts) {
       cm.visible = show && oId === activeOutfit;
       cm.material.transparent = op < 0.995;
       cm.material.opacity = op;
-      // 不寫入深度，穴位標記與經絡線才能畫在衣服上（與內衣褲相同）。
-      cm.material.depthWrite = false;
+      // 不透明外罩寫入深度並標記模板緩衝區，遮住衣服底下的經絡線與穴位。
+      // 內衣褲維持原本設定，保留其上的穴位與經絡線。
+      const opaque = show && op >= 0.995;
+      const mat = cm.material;
+      mat.depthWrite = opaque;
+      mat.stencilWrite = opaque;
+      mat.stencilWriteMask = 255;
+      mat.stencilRef = 1;
+      mat.stencilFunc = THREE.AlwaysStencilFunc;
+      mat.stencilFail = THREE.KeepStencilOp;
+      mat.stencilZFail = THREE.KeepStencilOp;
+      mat.stencilZPass = THREE.ReplaceStencilOp;
+      if (cm.userData && cm.userData.baseRenderOrder == null) cm.userData.baseRenderOrder = cm.renderOrder;
+      const baseOrder = cm.userData && cm.userData.baseRenderOrder != null ? cm.userData.baseRenderOrder : cm.renderOrder;
+      // 半透明外罩畫在經絡線與穴位之後，讓被布料覆蓋的線條自然變淡，露出的皮膚維持原樣。
+      cm.renderOrder = show && !opaque ? 22 + baseOrder : baseOrder;
       cm.material.needsUpdate = true;
     }
   }
@@ -1687,6 +1760,7 @@ export function createMeridian3DViewer(opts) {
       if (mk.code === activeCode && !selMarker) selMarker = mk;
     }
 
+    clothSelectedMarker = selMarker;
     if (selectRing && selMarker) {
       selectRing.position.copy(selMarker.pos);
       selectRing.visible = true;
@@ -2428,6 +2502,7 @@ export function createMeridian3DViewer(opts) {
         mk.mesh.renderOrder = 8;
       }
     }
+    clothSelectedMarker = selMarker;
     if (selectRing) {
       if (selMarker) {
         selectRing.position.copy(selMarker.pos);
@@ -2663,7 +2738,7 @@ export function createMeridian3DViewer(opts) {
       container.innerHTML = '';
       container.appendChild(canvas);
 
-      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 0.84;
       renderer.outputColorSpace = THREE.SRGBColorSpace;
