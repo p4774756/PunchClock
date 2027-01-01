@@ -608,6 +608,17 @@ button { font: inherit; }
   color: var(--m-red);
 }
 
+.mer-3d-progress { width: min(320px, 100%); display: flex; flex-direction: column; gap: 0.35rem; }
+.mer-3d-progress-track { width: 100%; height: 10px; box-sizing: border-box; overflow: hidden; border: 1px solid rgba(85, 255, 255, 0.45); border-radius: 999px; background: rgba(255, 255, 255, 0.1); }
+.mer-3d-progress-fill { width: 0; height: 100%; border-radius: 999px; background: var(--m-cyan); transition: width 0.12s linear; }
+.mer-3d-progress-meta { display: flex; justify-content: space-between; gap: 0.8rem; min-height: 1.3em; color: #bfeff5; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.mer-3d-progress-track.is-indeterminate .mer-3d-progress-fill { width: 35% !important; transition: none; animation: mer-3d-progress-slide 1.2s ease-in-out infinite; }
+@keyframes mer-3d-progress-slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+@media (prefers-reduced-motion: reduce) {
+  .mer-3d-progress-fill { transition: none; }
+  .mer-3d-progress-track.is-indeterminate .mer-3d-progress-fill { animation: none; }
+}
+
 .mer-3d-spinner {
   width: 28px;
   height: 28px;
