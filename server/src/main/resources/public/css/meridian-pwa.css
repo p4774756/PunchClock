@@ -236,6 +236,9 @@ button { font: inherit; }
 .mer-d-sub .mer-zhuyin { font-size: 0.85rem; }
 .mer-d-mer { color: var(--m-cyan); }
 .mer-tag { color: var(--m-green); font-size: 0.82rem; }
+.mer-tag.is-std { color: var(--m-muted, #9aa4b2); font-size: 0.74rem; opacity: 0.85; }
+.mer-v-link { color: var(--m-accent, #7cb7ff); text-decoration: none; }
+.mer-v-link:hover { text-decoration: underline; }
 
 .mer-d-list { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.6rem; font-size: 0.93rem; line-height: 1.4; }
 .mer-d-list dt { align-self: start; padding: 0 0.4rem; background: var(--m-cyan); color: #000; font-weight: 700; font-size: 0.85rem; }

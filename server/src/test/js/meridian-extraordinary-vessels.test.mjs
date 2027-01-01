@@ -77,8 +77,8 @@ function evalRestPos(code, side = 0) {
   ];
 }
 
-test('奇經八脈：六條新增脈絡資料完整，且只參照既有的 165 個穴位代碼', () => {
-  assert.equal(acData.points.length, 165);
+test('奇經八脈：六條新增脈絡資料完整，且只參照既有的 364 個穴位代碼', () => {
+  assert.equal(acData.points.length, 364);
   assert.ok(Array.isArray(acData.extraordinaryVessels), '缺少 extraordinaryVessels');
   assert.deepEqual(acData.extraordinaryVessels.map((v) => v.id), EXTRA_IDS);
   for (const v of acData.extraordinaryVessels) {
@@ -145,5 +145,5 @@ test('UI 與路由：3D 下拉選單分組含奇經八脈、經絡規則含奇�
   for (const id of ['CV', 'GV', ...EXTRA_IDS]) {
     assert.ok(html.includes('#/3d/m/' + id), '經絡規則缺少 #/3d/m/' + id + ' 連結');
   }
-  assert.match(swJs, /meridian-v94-/);
+  assert.match(swJs, /meridian-v95-/);
 });

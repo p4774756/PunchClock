@@ -1558,7 +1558,7 @@ function mount(doc, win) {
     setText('zhuyin', p.zhuyin || '');
     setText('meridian', p.meridian || '');
     renderDetailDirection(p.meridianId);
-    setText('handout', p.handout ? '[' + p.handout + ']' : '');
+    setText('handout', p.handout ? '[' + p.handout + ']' : '標準定位'); const hoEl = detailEl && detailEl.querySelector('[data-mer-d="handout"]'); if (hoEl) hoEl.classList.toggle('is-std', !p.handout);
     setText('loc', p.loc || '');
     setText('fx', p.fx || '');
     renderAnatomy(p);
@@ -1694,11 +1694,12 @@ function mount(doc, win) {
       crossingEl.hidden = !showCrossing;
       if (showCrossing) {
         const avail = (v.codes || []).filter((c) => state.byCode.has(c));
-        const names = avail.map((c) => {
+        const links = avail.map((c) => {
           const pt = state.byCode.get(c);
-          return pt ? pt.name + '（' + pt.code + '）' : c;
+          const label = pt ? pt.name + '（' + pt.code + '）' : c;
+          return '<a class="mer-v-link" href="#/3d/' + encodeURIComponent(c) + '">' + esc(label) + '</a>';
         }).join('、');
-        crossingEl.textContent = v.allCrossing + (names ? '｜本站收錄：' + names : '');
+        crossingEl.innerHTML = esc(v.allCrossing) + (links ? '｜本站收錄：' + links : '');
       }
     }
     applyVesselIntroOpen();
@@ -1736,7 +1737,7 @@ function mount(doc, win) {
     if (!merSel3d || !state.data || merSel3d.options.length > 0) return;
     const allOpt = doc.createElement('option');
     allOpt.value = 'all';
-    allOpt.textContent = '全部經絡（' + (state.data.points ? state.data.points.length : 165) + ' 穴）';
+    allOpt.textContent = '全部經絡（' + (state.data.points ? state.data.points.length : 364) + ' 穴）';
     merSel3d.appendChild(allOpt);
     const regulars = (state.data.meridians || []).filter((m) => m.id !== 'CV' && m.id !== 'GV' && m.id !== 'EX');
     const cvGv = (state.data.meridians || []).filter((m) => m.id === 'CV' || m.id === 'GV');
@@ -1998,7 +1999,7 @@ function mount(doc, win) {
       crossingEl.textContent = isCrossing ? activeVessel.name + '交會穴' : '';
       crossingEl.hidden = !isCrossing;
     }
-    c3d('handout').textContent = p.handout ? '[' + p.handout + ']' : '';
+    const ho3d = c3d('handout'); if (ho3d) { ho3d.textContent = p.handout ? '[' + p.handout + ']' : '標準定位'; ho3d.classList.toggle('is-std', !p.handout); }
     const dirEl = c3d('direction');
     if (dirEl) {
       const dir = meridianDirection(p.meridianId);
