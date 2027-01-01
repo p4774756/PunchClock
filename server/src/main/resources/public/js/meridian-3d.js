@@ -3,6 +3,28 @@ import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 
 const MODEL_URL = '/meridian-data/model/meridian-white-bikini-v19.glb';
+// gzip 傳輸常沒有 Content-Length（或只給壓縮後大小），瀏覽器收到的是解壓後的位元組，因此以已知的原始大小為準。
+export const MODEL_FILE_BYTES = 7384348;
+
+/** 下載佔整體進度 5%–85%；其餘留給解析模型、建立穴位與第一次繪製。 */
+export function modelDownloadProgress(xhr, knownBytes = MODEL_FILE_BYTES) {
+  const loaded = Math.max(0, Number(xhr && xhr.loaded) || 0);
+  const reported = xhr && xhr.lengthComputable !== false ? Number(xhr.total) : 0;
+  let total = Number.isFinite(reported) && reported > 0 ? reported : 0;
+  if (knownBytes > 0 && total !== knownBytes) total = knownBytes;
+  if (!total) return { stage: 'download', percent: null, loaded, total: 0 };
+  const fraction = Math.min(1, loaded / total);
+  return { stage: 'download', percent: Math.min(85, 5 + Math.floor(fraction * 80)), loaded: Math.min(loaded, total), total, fraction };
+}
+
+function yieldToPaint() {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; resolve(); } };
+    setTimeout(finish, 60);
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => setTimeout(finish, 0));
+  });
+}
 const COORDS_URL = '/meridian-data/acupoints-3d.json';
 const SKIN_BIND_URL = '/meridian-data/acupoints-3d-skin-v16.json';
 export const ANATOMY_URLS = Object.freeze({
@@ -2418,7 +2440,8 @@ export function createMeridian3DViewer(opts) {
       if (resizeObserver) resizeObserver.observe(container);
       else window.addEventListener('resize', resize);
 
-      if (typeof onProgress === 'function') onProgress('載入 3D 穴位座標…');
+      const report = (msg, info) => { if (typeof onProgress === 'function') onProgress(msg, info); };
+      if (typeof onProgress === 'function') onProgress('載入 3D 穴位座標…', { stage: 'coords', percent: 3 });
       const [coordsResp, bindResp] = await Promise.all([
         fetch(COORDS_URL),
         fetch(SKIN_BIND_URL).catch(() => null),
@@ -2429,22 +2452,37 @@ export function createMeridian3DViewer(opts) {
         try { skinBindData = await bindResp.json(); } catch (e) { skinBindData = null; }
       }
 
-      if (typeof onProgress === 'function') onProgress('載入 3D 人體模型…');
+      if (typeof onProgress === 'function') onProgress('下載模型…', { stage: 'download', percent: 5, loaded: 0, total: MODEL_FILE_BYTES });
       const loader = new GLTFLoader();
+      let parsing = false;
+      const originalParse = loader.parse.bind(loader);
+      loader.parse = (data, resourcePath, onLoad, onError) => {
+        parsing = true;
+        report('解析模型與貼圖…', { stage: 'parse', percent: 87, loaded: MODEL_FILE_BYTES, total: MODEL_FILE_BYTES });
+        yieldToPaint().then(() => {
+          try {
+            originalParse(data, resourcePath, onLoad, onError);
+          } catch (e) {
+            if (typeof onError === 'function') onError(e);
+            else throw e;
+          }
+        });
+      };
       const gltf = await new Promise((resolve, reject) => {
         loader.load(
           MODEL_URL,
           resolve,
           (xhr) => {
-            if (typeof onProgress === 'function' && xhr && xhr.total > 0) {
-              const pct = Math.min(99, Math.round((xhr.loaded / xhr.total) * 100));
-              onProgress('載入 3D 人體模型… ' + pct + '%');
-            }
+            if (parsing || !xhr) return;
+            report('下載模型…', modelDownloadProgress(xhr));
           },
           reject
         );
       });
 
+      if (disposed) return;
+      report('建立穴位與經絡資料…', { stage: 'build', percent: 92, loaded: MODEL_FILE_BYTES, total: MODEL_FILE_BYTES });
+      await yieldToPaint();
       if (disposed) return;
       model = gltf.scene;
       scene.add(model);
@@ -2459,11 +2497,13 @@ export function createMeridian3DViewer(opts) {
       buildMarkers();
       updateAcupointPositions();
       if (!isPoseNeutral()) applySkeletonPose(poseState);
+      report('繪製 3D 畫面…', { stage: 'render', percent: 97, loaded: MODEL_FILE_BYTES, total: MODEL_FILE_BYTES });
       resize();
       applyCamera();
       renderOnce();
 
       ready = true;
+      report('載入完成', { stage: 'done', percent: 100, loaded: MODEL_FILE_BYTES, total: MODEL_FILE_BYTES });
       scheduleBodyAccel();
       if (typeof onReady === 'function') onReady({ pointCount: coordsData.pointCount || markers.length });
     })().catch((err) => {

@@ -934,6 +934,12 @@ function mount(doc, win) {
   const host3d = $('[data-mer-3d-host]');
   const loading3d = $('[data-mer-3d-loading]');
   const status3d = $('[data-mer-3d-status]');
+  const progress3d = $('[data-mer-3d-progress]');
+  const progressFill3d = $('[data-mer-3d-progress-fill]');
+  const progressBytes3d = $('[data-mer-3d-progress-bytes]');
+  const progressPct3d = $('[data-mer-3d-progress-pct]');
+  let progressValue3d = 0;
+  const formatMB3d = (bytes) => (bytes / (1024 * 1024)).toFixed(1);
   const err3d = $('[data-mer-3d-error]');
   const errMsg3d = $('[data-mer-3d-error-msg]');
   const retryBtn3d = $('[data-mer-3d-retry]');
@@ -2047,8 +2053,26 @@ function mount(doc, win) {
     viewer3dPromise = import('./meridian-3d.js').then((mod) => {
       viewer3d = mod.createMeridian3DViewer({
         container: host3d,
-        onProgress: (msg) => {
+        onProgress: (msg, info) => {
           if (status3d) status3d.textContent = msg;
+          if (!info || !progress3d) return;
+          const indeterminate = info.percent === null;
+          progress3d.classList.toggle('is-indeterminate', indeterminate);
+          if (indeterminate) {
+            progress3d.removeAttribute('aria-valuenow');
+            if (progressPct3d) progressPct3d.textContent = '';
+          } else {
+            progressValue3d = Math.max(progressValue3d, Math.min(100, Math.max(0, Math.round(Number(info.percent) || 0))));
+            progress3d.setAttribute('aria-valuenow', String(progressValue3d));
+            progress3d.setAttribute('aria-valuetext', msg + ' ' + progressValue3d + '%');
+            if (progressFill3d) progressFill3d.style.width = progressValue3d + '%';
+            if (progressPct3d) progressPct3d.textContent = progressValue3d + '%';
+          }
+          if (progressBytes3d) {
+            if (info.total > 0) progressBytes3d.textContent = formatMB3d(info.loaded || 0) + ' / ' + formatMB3d(info.total) + ' MB';
+            else if (indeterminate) progressBytes3d.textContent = formatMB3d(info.loaded || 0) + ' MB';
+            else progressBytes3d.textContent = '';
+          }
         },
         onReady: () => {
           if (loading3d) loading3d.hidden = true;

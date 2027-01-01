@@ -280,6 +280,8 @@ public final class ServerApp {
                 ctx.contentType("text/plain");
             }
             ctx.header("Cache-Control", versioned ? VERSIONED_MODEL_CACHE : STATIC_JS_CSS_REVALIDATE);
+            // GLB 經 gzip 傳輸時不一定有 Content-Length；提供解壓後大小供前端顯示下載進度（不影響壓縮）。
+            if (lower.endsWith(".glb")) ctx.header("X-File-Size", String.valueOf(bytes.length));
             ctx.result(bytes);
         }
     }
