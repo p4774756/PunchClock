@@ -1617,16 +1617,99 @@ function mount(doc, win) {
     return (state.data.regions || []).find((r) => r.id === id) || null;
   }
 
+  function find3dMeridian(id) {
+    if (!state.data || !id) return null;
+    return (state.data.meridians || []).find((m) => m.id === id)
+      || (state.data.extraordinaryVessels || []).find((v) => v.id === id)
+      || null;
+  }
+
+  function findExtraordinaryVessel(id) {
+    if (!state.data || !id) return null;
+    return (state.data.extraordinaryVessels || []).find((v) => v.id === id) || null;
+  }
+
+  function isEightExtraordinary(id) {
+    return id === 'CV' || id === 'GV' || !!findExtraordinaryVessel(id);
+  }
+
+  const vesselIntro3d = $('[data-mer-3d-vessel-intro]');
+  const vesselToggle3d = $('[data-mer-3d-vessel-toggle]');
+  const vesselBody3d = $('[data-mer-3d-vessel-body]');
+  const v3d = (k) => vesselIntro3d && vesselIntro3d.querySelector('[data-mer-3d-v="' + k + '"]');
+  let vesselIntroOpen = false;
+  let vesselIntroId = null;
+
+  function applyVesselIntroOpen() {
+    if (!vesselBody3d || !vesselToggle3d) return;
+    vesselBody3d.hidden = !vesselIntroOpen;
+    if (vesselIntro3d) vesselIntro3d.classList.toggle('is-open', vesselIntroOpen);
+    vesselToggle3d.setAttribute('aria-expanded', vesselIntroOpen ? 'true' : 'false');
+    vesselToggle3d.textContent = vesselIntroOpen ? '收合 ▴' : '詳情 ▾';
+  }
+
+  if (vesselToggle3d) {
+    vesselToggle3d.addEventListener('click', () => {
+      vesselIntroOpen = !vesselIntroOpen;
+      applyVesselIntroOpen();
+    });
+  }
+
+  function update3dVesselIntro(id) {
+    if (!vesselIntro3d) return;
+    if (!isEightExtraordinary(id)) {
+      vesselIntro3d.hidden = true;
+      vesselIntroId = null;
+      vesselIntroOpen = false;
+      return;
+    }
+    const v = find3dMeridian(id);
+    if (!v) { vesselIntro3d.hidden = true; return; }
+    if (id !== vesselIntroId) {
+      vesselIntroId = id;
+      vesselIntroOpen = false;
+    }
+    const isCrossingOnly = !!findExtraordinaryVessel(id);
+    const titleEl = v3d('title');
+    const briefEl = v3d('brief');
+    const courseEl = v3d('course');
+    const summaryEl = v3d('summary');
+    const confluentEl = v3d('confluent');
+    const crossingRowEl = v3d('crossingRow');
+    const crossingEl = v3d('crossing');
+    if (titleEl) titleEl.textContent = (v.full || v.name) + '（奇經八脈）';
+    if (briefEl) briefEl.textContent = (v.confluent ? v.confluent + '。' : '') + (v.summary || '');
+    if (courseEl) courseEl.textContent = v.course || '';
+    if (summaryEl) summaryEl.textContent = v.summary || '';
+    if (confluentEl) confluentEl.textContent = v.confluent || '';
+    if (crossingRowEl && crossingEl) {
+      const showCrossing = isCrossingOnly && !!v.allCrossing;
+      crossingRowEl.hidden = !showCrossing;
+      crossingEl.hidden = !showCrossing;
+      if (showCrossing) {
+        const avail = (v.codes || []).filter((c) => state.byCode.has(c));
+        const names = avail.map((c) => {
+          const pt = state.byCode.get(c);
+          return pt ? pt.name + '（' + pt.code + '）' : c;
+        }).join('、');
+        crossingEl.textContent = v.allCrossing + (names ? '｜本站收錄：' + names : '');
+      }
+    }
+    applyVesselIntroOpen();
+    vesselIntro3d.hidden = false;
+  }
+
   /** 依「上一穴／下一穴」使用的經絡順序，取該經在網站上收錄的第一個穴位。 */
   function first3dMeridianPoint(id) {
     if (!state.data) return null;
-    const mer = (state.data.meridians || []).find((m) => m.id === id);
+    const mer = find3dMeridian(id);
     if (!mer) return null;
     return (mer.codes || []).find((c) => state.byCode.has(c)) || null;
   }
 
   function focusFirst3dMeridianPoint(id) {
     const first = first3dMeridianPoint(id);
+    update3dVesselIntro(id);
     show3dCard(first);
     active3dCode = first;
     if (viewer3d && viewer3d.isReady()) {
@@ -1636,6 +1719,7 @@ function mount(doc, win) {
   }
 
   function apply3dFilter(val, opts) {
+    update3dVesselIntro(val);
     if (!viewer3d || !viewer3d.isReady()) return;
     const reg = get3dRegion(val);
     if (reg) viewer3d.setRegion(reg.id, reg.codes, opts);
@@ -1648,15 +1732,39 @@ function mount(doc, win) {
     allOpt.value = 'all';
     allOpt.textContent = '全部經絡（' + (state.data.points ? state.data.points.length : 165) + ' 穴）';
     merSel3d.appendChild(allOpt);
-    const merGroup = doc.createElement('optgroup');
-    merGroup.label = '依經絡';
-    for (const m of state.data.meridians || []) {
+    const regulars = (state.data.meridians || []).filter((m) => m.id !== 'CV' && m.id !== 'GV' && m.id !== 'EX');
+    const cvGv = (state.data.meridians || []).filter((m) => m.id === 'CV' || m.id === 'GV');
+    const exMer = (state.data.meridians || []).find((m) => m.id === 'EX');
+    const extraList = [...cvGv, ...(state.data.extraordinaryVessels || [])];
+    const regMerGroup = doc.createElement('optgroup');
+    regMerGroup.label = '十二正經';
+    for (const m of regulars) {
       const o = doc.createElement('option');
       o.value = m.id;
       o.textContent = m.full || m.name;
-      merGroup.appendChild(o);
+      regMerGroup.appendChild(o);
     }
-    merSel3d.appendChild(merGroup);
+    merSel3d.appendChild(regMerGroup);
+    if (extraList.length) {
+      const extraGroup = doc.createElement('optgroup');
+      extraGroup.label = '奇經八脈';
+      for (const m of extraList) {
+        const o = doc.createElement('option');
+        o.value = m.id;
+        o.textContent = m.full || m.name;
+        extraGroup.appendChild(o);
+      }
+      merSel3d.appendChild(extraGroup);
+    }
+    if (exMer) {
+      const exGroup = doc.createElement('optgroup');
+      exGroup.label = '經外奇穴';
+      const o = doc.createElement('option');
+      o.value = exMer.id;
+      o.textContent = exMer.full || exMer.name;
+      exGroup.appendChild(o);
+      merSel3d.appendChild(exGroup);
+    }
     if ((state.data.regions || []).length) {
       const regGroup = doc.createElement('optgroup');
       regGroup.label = '依部位';
@@ -1877,6 +1985,13 @@ function mount(doc, win) {
     c3d('code').textContent = p.code || '';
     c3d('zhuyin').textContent = p.zhuyin || '';
     c3d('meridian').textContent = p.meridian || '';
+    const crossingEl = c3d('crossing');
+    if (crossingEl) {
+      const activeVessel = findExtraordinaryVessel(merSel3d && merSel3d.value);
+      const isCrossing = !!(activeVessel && (activeVessel.codes || []).includes(p.code));
+      crossingEl.textContent = isCrossing ? activeVessel.name + '交會穴' : '';
+      crossingEl.hidden = !isCrossing;
+    }
     c3d('handout').textContent = p.handout ? '[' + p.handout + ']' : '';
     const dirEl = c3d('direction');
     if (dirEl) {
@@ -1906,12 +2021,15 @@ function mount(doc, win) {
     const p = state.byCode.get(active3dCode);
     if (!p) return;
     const activeReg = get3dRegion(merSel3d && merSel3d.value);
+    const activeVessel = findExtraordinaryVessel(merSel3d && merSel3d.value);
     const mer = (state.data.meridians || []).find((m) => m.id === p.meridianId);
     const list = activeReg
       ? [...new Set((activeReg.codes || []).filter((c) => state.byCode.has(c)))]
-      : (mer && mer.codes && mer.codes.length)
-        ? mer.codes
-        : (state.data.points || []).map((x) => x.code);
+      : (activeVessel && activeVessel.codes && activeVessel.codes.length)
+        ? activeVessel.codes.filter((c) => state.byCode.has(c))
+        : (mer && mer.codes && mer.codes.length)
+          ? mer.codes
+          : (state.data.points || []).map((x) => x.code);
     const idx = list.indexOf(p.code);
     if (idx === -1 || list.length < 2) return;
     const nextCode = list[(idx + dir + list.length) % list.length];
@@ -1942,13 +2060,20 @@ function mount(doc, win) {
           if (typeof viewer3d.setPose === 'function') viewer3d.setPose(poseState3d);
           if (merSel3d && merSel3d.value) apply3dFilter(merSel3d.value);
           viewer3d.setHairVisible(hairOn3d);
-          const wanted = parse3dCode(win.location.hash) || active3dCode;
-          if (wanted && state.byCode.has(wanted)) {
-            const p = state.byCode.get(wanted);
-            if (merSel3d) merSel3d.value = p.meridianId || 'all';
-            viewer3d.setMeridian(p.meridianId || 'all');
-            viewer3d.focusCode(wanted, { syncMeridian: false });
-            show3dCard(wanted);
+          const merWanted = parse3dMeridian(win.location.hash);
+          if (merWanted) {
+            if (merSel3d) merSel3d.value = merWanted;
+            focusFirst3dMeridianPoint(merWanted);
+          } else {
+            const wanted = parse3dCode(win.location.hash) || active3dCode;
+            if (wanted && state.byCode.has(wanted)) {
+              const p = state.byCode.get(wanted);
+              if (merSel3d) merSel3d.value = p.meridianId || 'all';
+              viewer3d.setMeridian(p.meridianId || 'all');
+              update3dVesselIntro(p.meridianId || 'all');
+              viewer3d.focusCode(wanted, { syncMeridian: false });
+              show3dCard(wanted);
+            }
           }
         },
         onSelectPoint: (code) => {
@@ -2018,7 +2143,7 @@ function mount(doc, win) {
     const mm = /^m\/([A-Za-z]+)\/?$/.exec(h);
     if (mm) {
       const id = mm[1].toUpperCase();
-      if ((state.data.meridians || []).some((x) => x.id === id)) {
+      if (find3dMeridian(id)) {
         win.history.replaceState(null, '', win.location.pathname + win.location.search + '#/3d/m/' + id);
       }
       return;
@@ -2034,7 +2159,7 @@ function mount(doc, win) {
     const m = /^#\/3d\/m\/([A-Za-z]+)\/?$/.exec(String(hash || ''));
     if (!m) return null;
     const id = m[1].toUpperCase();
-    if (state.data && !(state.data.meridians || []).some((x) => x.id === id)) return null;
+    if (state.data && !find3dMeridian(id)) return null;
     return id;
   }
 
@@ -2094,7 +2219,7 @@ function mount(doc, win) {
 
   /** 點經絡名稱：在 3D 顯示那條經絡。 */
   function openMeridianList(id) {
-    if (!(state.data.meridians || []).some((m) => m.id === id)) return;
+    if (!find3dMeridian(id)) return;
     state.fromList = true;
     win.location.hash = '#/3d/m/' + encodeURIComponent(id);
   }
@@ -2464,6 +2589,7 @@ function mount(doc, win) {
   });
   if (merSel3d) merSel3d.addEventListener('change', () => {
     const val = merSel3d.value;
+    update3dVesselIntro(val);
     const first = first3dMeridianPoint(val);
     // 立刻更新資訊卡與網址；模型尚未載入時，onReady 會依此定位。
     if (first) {
