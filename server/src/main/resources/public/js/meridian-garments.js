@@ -68,6 +68,24 @@ export function garmentCuts(kind) {
   };
 }
 
+function bottomUv(x, y, z, back) {
+  const angle = Math.atan2(back ? -x : x, back ? z + 0.01 : -(z + 0.01));
+  // 前後片交界附近可能跨到另一片；維持該片的連續方向
+  let a = angle;
+  if (Math.abs(a) > Math.PI * 0.75) a = Math.sign(a || x || 1) * (Math.PI - Math.abs(a));
+  const cylindrical = a / Math.PI * 5;
+  const planar = (back ? -x : x) * 12.5 * 1.35;
+  const lower = 1 - smooth((y - 0.825) / 0.075);
+  const central = 1 - smooth((Math.abs(x) - 0.065) / 0.075);
+  const blend = lower * central;
+  const u = lerp(cylindrical, planar, blend);
+  // 胯下底面沿前後方向延續布紋
+  const under = (1 - smooth((y - 0.805) / 0.035)) * (1 - smooth((Math.abs(x) - 0.04) / 0.06));
+  const depth = back ? z + 0.01 : -(z + 0.01);
+  const v = (y + under * Math.min(0.06, Math.max(0, depth)) * 0.65) * 12.5;
+  return [u, v];
+}
+
 /** 沿身體表面裁出服裝，保留身體的骨架權重，讓各姿勢下仍貼合。 */
 export function buildGarmentGeometry(body, kind) {
   const cuts = garmentCuts(kind);
@@ -214,9 +232,37 @@ export function buildGarmentGeometry(body, kind) {
   const indices = [];
   // 背後的 UV 接縫：複製跨接縫的頂點，避免布料紋理橫跨整片拉扯。
   const shifted = new Map();
+  const backVertices = new Map();
+  const frontVertices = new Set();
   for (let t = 0; t < outIndex.length; t += 3) {
     if (find(outIndex[t]) !== main) continue;
     const tri = [outIndex[t], outIndex[t + 1], outIndex[t + 2]];
+    if (isBottom) {
+      // 下身以前後兩片展開；胯下改用平面座標，避免圓柱座標在中央形成放射狀變形。
+      const cz = tri.reduce((sum, i) => sum + positions[i * 3 + 2], 0) / 3;
+      const backPanel = cz >= -0.01;
+      for (let i of tri) {
+        if (backPanel) {
+          if (!backVertices.has(i)) {
+            const ni = positions.length / 3;
+            positions.push(...positions.slice(i * 3, i * 3 + 3));
+            normals.push(...normals.slice(i * 3, i * 3 + 3));
+            uvs.push(...bottomUv(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2], true));
+            skinIndices.push(...skinIndices.slice(i * 4, i * 4 + 4));
+            skinWeights.push(...skinWeights.slice(i * 4, i * 4 + 4));
+            backVertices.set(i, ni);
+          }
+          i = backVertices.get(i);
+        } else if (!frontVertices.has(i)) {
+          const uv = bottomUv(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2], false);
+          uvs[i * 2] = uv[0];
+          uvs[i * 2 + 1] = uv[1];
+          frontVertices.add(i);
+        }
+        indices.push(i);
+      }
+      continue;
+    }
     const us = tri.map((i) => uvs[i * 2]);
     const seam = Math.max(...us) - Math.min(...us) > 5;
     for (let k = 0; k < 3; k++) {
