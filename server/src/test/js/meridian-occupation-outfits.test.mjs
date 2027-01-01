@@ -50,7 +50,7 @@ test('服裝面板分成外罩與內衣褲，學生制服會鎖住不透明度�
   assert.match(js, /outfitOpacityLocked/);
   assert.match(js, /cm\.material\.depthWrite = false/);
   const sw = read('meridian-sw.js');
-  assert.match(sw, /meridian-v103-/);
+  assert.match(sw, /meridian-v104-/);
   assert.ok(sw.includes("JS_BASE + '/meridian-outfits.js',"));
   assert.ok(sw.includes("url.pathname === JS_BASE + '/meridian-outfits.js'"));
 });
