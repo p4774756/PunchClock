@@ -60,6 +60,15 @@ const meshByMat = parseGlbMesh(glbBuf);
 const ptByCode = new Map(coords.points.map((p) => [p.code, p]));
 const matNames = skin.mats || [];
 
+// 路線節點「LI20@opp」表示取該點另一側（左右互換）的位置
+const nodeCode = (c) => (typeof c === 'string' && c.endsWith('@opp') ? c.slice(0, -4) : c);
+const nodeSide = (c, side) => {
+  const opp = typeof c === 'string' && c.endsWith('@opp');
+  const arr = skin.bindings[nodeCode(c)];
+  if (opp && arr && arr.length > 1) return side === 0 ? 1 : 0;
+  return side;
+};
+
 function evalRestPos(code, side = 0) {
   const arr = skin.bindings[code];
   if (arr && arr.length) {
@@ -88,7 +97,8 @@ test('全部 14 條經絡路線的每個節點（含導引點）皆有合法的�
     const m = merMap.get(id);
     assert.ok(Array.isArray(m.paths) && m.paths.length > 0, id + ' 沒有 paths');
     for (const path of m.paths) {
-      for (const code of path) {
+      for (const raw of path) {
+        const code = nodeCode(raw);
         const arr = skin.bindings[code];
         assert.ok(Array.isArray(arr) && arr.length > 0, '缺少 skin binding: ' + code);
         const isGuide = !ptByCode.has(code);
@@ -126,8 +136,8 @@ test('全部 14 條經絡路線相鄰兩點（含導引點）距離皆不超過 
       const path = m.paths[pi];
       for (let i = 1; i < path.length; i++) {
         const a = path[i - 1], b = path[i];
-        const pa = evalRestPos(a, 0);
-        const pb = evalRestPos(b, 0);
+        const pa = evalRestPos(nodeCode(a), nodeSide(a, 0));
+        const pb = evalRestPos(nodeCode(b), nodeSide(b, 0));
         const d = Math.hypot(pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2]);
         assert.ok(d <= MAX_SEG_M,
           `${m.id} path[${pi}] ${a}->${b} 距離 ${(d * 100).toFixed(1)}cm 超過 ${MAX_SEG_M * 100}cm`);
@@ -141,7 +151,7 @@ test('meridian-3d.js 自動從經絡 paths 註冊導引點並升級快取至 mer
   assert.match(js, /guideSeen/);
   assert.ok(!js.includes("'PCW1', 'PCW2', 'HTW1'"), '不應再寫死 5 個導引點陣列');
   const sw = readFileSync(join(publicRoot, 'meridian-sw.js'), 'utf8');
-  assert.match(sw, /meridian-v90-/);
+  assert.match(sw, /meridian-v91-/);
 });
 
 test('LU6 孔最左右兩側皆位於 LU5–LU9 連線附近，且在 LU5 與 LU7 之間', () => {
@@ -186,4 +196,51 @@ test('LU6 孔最左右兩側皆位於 LU5–LU9 連線附近，且在 LU5 與 LU
   const r = evalRestPos('LU6', 0), l = evalRestPos('LU6', 1);
   assert.ok(Math.abs(r[0] + l[0]) < 0.001 && Math.abs(r[1] - l[1]) < 0.001 && Math.abs(r[2] - l[2]) < 0.001,
     'LU6 左右應對稱');
+});
+
+test('大腸經在人中（GV26）左右交叉：左側路線經 GV26 接到右側迎香，右側路線接到左側迎香', () => {
+  const li = coords.meridians.find((m) => m.id === 'LI');
+  assert.equal(li.paths.length, 1);
+  const path = li.paths[0];
+  const gi = path.indexOf('GV26');
+  assert.ok(gi > 0, '大腸經路線應經過人中 GV26');
+  assert.equal(path[path.length - 1], 'LI20@opp', '大腸經終點應為對側迎香 LI20@opp');
+  assert.ok(gi < path.length - 1, 'GV26 應在終點之前');
+  // 口角旁（禾髎附近 LIG8）之後才交人中
+  assert.ok(path.indexOf('LIG8') < gi, '應先到口角旁再交人中');
+  const g = evalRestPos('GV26', 0);
+  assert.ok(Math.abs(g[0]) < 0.002, 'GV26 應在正中線');
+  for (const side of [0, 1]) {
+    const start = evalRestPos(path[0], side);
+    const before = evalRestPos(nodeCode(path[gi - 1]), nodeSide(path[gi - 1], side));
+    const endRaw = path[path.length - 1];
+    const end = evalRestPos(nodeCode(endRaw), nodeSide(endRaw, side));
+    const sameLI20 = evalRestPos('LI20', side);
+    const oppLI20 = evalRestPos('LI20', side === 0 ? 1 : 0);
+    assert.ok(Math.sign(before[0]) === Math.sign(start[0]), '交人中之前應留在起始側 side=' + side);
+    assert.ok(Math.hypot(...end.map((v, i) => v - oppLI20[i])) < 1e-6, '終點應為對側 LI20 side=' + side);
+    assert.ok(Math.sign(end[0]) !== Math.sign(start[0]), '終點應在起始側的對側 side=' + side);
+    assert.ok(Math.hypot(...end.map((v, i) => v - sameLI20[i])) > 0.02, '終點不應是同側 LI20');
+  }
+  // LI20 穴位標記本身不動：仍是左右各一、對稱
+  const l0 = evalRestPos('LI20', 0), l1 = evalRestPos('LI20', 1);
+  assert.ok(l0[0] > 0 && l1[0] < 0 && Math.abs(l0[0] + l1[0]) < 0.002);
+  const js = readFileSync(join(publicRoot, 'js/meridian-3d.js'), 'utf8');
+  assert.match(js, /@opp/, 'renderer 應支援 @opp 左右互換節點');
+});
+
+test('「全部經絡」總覽會畫出十二正經、任督與六條奇經的路線', () => {
+  const js = readFileSync(join(publicRoot, 'js/meridian-3d.js'), 'utf8');
+  assert.match(js, /function buildOverviewLines\(\)/);
+  assert.match(js, /if \(meridianId === 'all'\) return 'all';/);
+  assert.ok(!/const key = \(!meridianId \|\| meridianId === 'all'/.test(js), '總覽不應再略過畫線');
+  assert.match(js, /mergeGeometries\(/);
+  const ids = coords.meridians.filter((m) => (m.paths || []).length).map((m) => m.id);
+  for (const id of ['LU', 'LI', 'ST', 'SP', 'HT', 'SI', 'BL', 'KI', 'PC', 'TE', 'GB', 'LR', 'GV', 'CV',
+    'CHONG', 'DAI', 'YINWEI', 'YANGWEI', 'YINQIAO', 'YANGQIAO']) {
+    assert.ok(ids.includes(id), '總覽應包含 ' + id);
+  }
+  // 六條奇經在總覽中較細、較淡
+  assert.match(js, /OVERVIEW_EXTRA_RADIUS/);
+  assert.match(js, /kind === 'extra' \? 0\.42 : 0\.9/);
 });
