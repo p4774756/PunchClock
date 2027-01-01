@@ -88,7 +88,7 @@ test('前端會記住並套用服裝顏色與內衣褲選擇，透明肩帶不�
   const js = read('js/meridian-3d.js');
   assert.match(js, /bikini_\(top\|bottom\)/);
   assert.match(js, /const MODEL_URL = '\/meridian-data\/model\/meridian-white-bikini-v19\.glb';/);
-  assert.match(read('meridian-sw.js'), /meridian-v91-/);
+  assert.match(read('meridian-sw.js'), /meridian-v92-/);
   assert.match(read('meridian-sw.js'), /const MODEL_CACHE = 'meridian-model-v19';/);
 });
 
@@ -164,7 +164,7 @@ test('v19 模型含三款新的內衣褲網格，沿用綁定與內衣褲材質�
   assert.equal(existsSync(join(publicRoot, 'meridian-data/model/meridian-white-bikini-v17.glb')), false);
   assert.match(read('js/meridian-3d.js'), /const MODEL_URL = '\/meridian-data\/model\/meridian-white-bikini-v19\.glb';/);
   assert.match(read('meridian-sw.js'), /const MODEL_CACHE = 'meridian-model-v19';/);
-  assert.match(read('meridian-sw.js'), /meridian-v91-/);
+  assert.match(read('meridian-sw.js'), /meridian-v92-/);
 });
 
 test('切換造型時只顯示該款內衣褲，運動款與平口抹胸隱藏肩帶，且內衣褲仍不寫入深度', () => {
