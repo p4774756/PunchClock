@@ -1,16 +1,13 @@
 Occupation 3D Outfits & Fabric Textures License Attribution (All CC0 1.0 Public Domain)
 
-1) 3D Garment Meshes (MakeHuman Community Asset Packs — CC0)
-Source: https://static.makehumancommunity.org/assets/assetpacks/
-License: CC0 1.0 Universal (Public Domain Dedication)
+1) 3D Garment Meshes
+The current occupation garments are original garment geometry generated offline in Blender from the CC0 MakeHuman / MPFB body and its 53-bone game_engine skeleton in meridian-white-bikini-v19.glb.
+- office-suit.glb, flight-suit.glb, nurse-scrub.glb, shared-pants.glb, shared-top.glb
+- doctor-coat.glb (lab coat and stethoscope), student-skirt.glb (pleated skirt), yoga.glb (modest yoga top and leggings)
 
-- office-suit.glb: fitted from "toigo_female_suit_2" (fem_suit2.obj) by Margaret Toigo (suits01_cc0.zip, CC0).
-- flight-suit.glb: fitted from "toigo_female_suit" (fem_suit.obj) by Margaret Toigo (suits01_cc0.zip, CC0).
-- shared-pants.glb: fitted from "toigo_wool_pants" (pants_wool.obj) by Margaret Toigo (pants01_cc0.zip, CC0).
-- shared-top.glb: fitted from "toigo_basic_tucked_t-shirt" (t_shirt_basic_tucked.obj) by Margaret Toigo (shirts01_cc0.zip, CC0).
-- nurse-scrub.glb: adapted (V-neck & hip-length scrub tunic) from "toigo_basic_tucked_t-shirt" by Margaret Toigo (shirts01_cc0.zip, CC0).
+Weights were transferred in Blender using Data Transfer (nearest face interpolated), smoothed, limited to four influences, and normalized. Armpit and sleeve areas were subdivided to improve deformation.
 
-Modifications: Aligned from MakeHuman decimeter A-pose to meridian-white-bikini-v19.glb standing pose, resolved skin clearance, computed vertex ambient occlusion, and transferred 53-bone game_engine skeleton weights.
+The previous garment meshes, replaced by the current geometry, came from the MakeHuman Community Asset Packs (CC0): "toigo_female_suit_2", "toigo_female_suit", "toigo_wool_pants", and "toigo_basic_tucked_t-shirt" by Margaret Toigo. Source: https://static.makehumancommunity.org/assets/assetpacks/
 
 2) PBR Fabric Normal & Roughness Textures (Poly Haven — CC0)
 Source: https://polyhaven.com/textures/fabric
@@ -22,4 +19,4 @@ License: CC0 1.0 Universal (Public Domain Dedication)
 - fabric-wool-nor.webp / fabric-wool-rough.webp: from Poly Haven "caban" (CC0)
 
 3) Complementary Garment Pieces & Accessories
-- Lab coat, pleated school skirt, yoga crop top & high-waist leggings, aviation silk scarf, school bow, collar, nurse ID badge, and stethoscope: original procedural geometry in meridian-outfits.js.
+- Aviation silk scarf, school bow, collar, nurse ID badge, and fallback procedural clothing: original procedural geometry in meridian-outfits.js.

@@ -25,9 +25,13 @@ export const OCCUPATION_GLB_CONFIG = Object.freeze({
   doctor: Object.freeze([
     Object.freeze({ url: '/meridian-data/outfits/shared-pants.glb' }),
     Object.freeze({ url: '/meridian-data/outfits/shared-top.glb', roleOverride: 'secondary' }),
+    Object.freeze({ url: '/meridian-data/outfits/doctor-coat.glb' }),
   ]),
-  student: Object.freeze([Object.freeze({ url: '/meridian-data/outfits/shared-top.glb' })]),
-  yoga: Object.freeze([]),
+  student: Object.freeze([
+    Object.freeze({ url: '/meridian-data/outfits/shared-top.glb' }),
+    Object.freeze({ url: '/meridian-data/outfits/student-skirt.glb' }),
+  ]),
+  yoga: Object.freeze([Object.freeze({ url: '/meridian-data/outfits/yoga.glb' })]),
 });
 
 
@@ -465,6 +469,16 @@ function mergeList(geoms) {
   out.setAttribute('color', new THREE.BufferAttribute(col, 3));
   out.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
   out.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+  if (valid.some((g) => g.attributes.fitBack)) {
+    const fb = new Float32Array(totalV);
+    fb.fill(NaN);
+    let off = 0;
+    for (const g of valid) {
+      if (g.attributes.fitBack) fb.set(g.attributes.fitBack.array, off);
+      off += g.attributes.position.count;
+    }
+    out.setAttribute('fitBack', new THREE.BufferAttribute(fb, 1));
+  }
   out.setIndex(new THREE.BufferAttribute(idx, 1));
   out.computeBoundingBox();
   out.computeBoundingSphere();
@@ -1042,41 +1056,293 @@ function buildBand(an, yTop, yBot, ease, segs = 56, shade = 0.92) {
   return finalizeGeometry(positions, uvs, colors, skinIndices, skinWeights, indices);
 }
 
-// 襯衫翻領（環繞頸部並在前方垂出兩個尖領片）
-function buildShirtCollar(an, ease = 0.018) {
-  const segs = 48;
-  const cz = -0.025;
-  const rNeck = an.sampleTorsoRing(1.40, segs, cz);
+// ── 貼合身體的立體配件 ──
+function accessorySkin(an, neck = 0.2) {
+  return {
+    idx: [an.boneIndex('spine_03'), an.boneIndex('neck_01'), 0, 0],
+    w: [1 - neck, neck, 0, 0],
+  };
+}
+
+function surfaceSampler(an) {
+  if (an._accessorySurface) return an._accessorySurface;
+  const { pos, nor } = an;
+  const cells = new Map();
+  const radial = new Map();
+  const cell = 0.012;
+  const cz = -0.016;
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    if (y < 0.95 || y > 1.48) continue;
+    if (an.armW[i] > 0.35) continue;
+    const x = pos.getX(i), z = pos.getZ(i);
+    if (nor.getZ(i) < 0.15) {
+      const k = Math.floor(x / cell) + ',' + Math.floor(y / cell);
+      if (!cells.has(k)) cells.set(k, []);
+      cells.get(k).push(i);
+    }
+    if (y > 1.29) {
+      const yi = Math.floor(y / cell);
+      if (!radial.has(yi)) radial.set(yi, []);
+      radial.get(yi).push(i);
+    }
+  }
+  const frontCache = new Map();
+  function front(x, y) {
+    const key = Math.round(x * 1000) + ',' + Math.round(y * 1000);
+    if (frontCache.has(key)) return frontCache.get(key);
+    const cx = Math.floor(x / cell), cy = Math.floor(y / cell);
+    let best = Infinity, minZ = Infinity;
+    const near = [];
+    for (let radius = 1; radius <= 4; radius++) {
+      near.length = 0;
+      for (let a = -radius; a <= radius; a++) for (let b = -radius; b <= radius; b++) {
+        const list = cells.get((cx + a) + ',' + (cy + b));
+        if (!list) continue;
+        for (const i of list) {
+          const d = Math.hypot(pos.getX(i) - x, pos.getY(i) - y);
+          if (d < radius * cell) {
+            near.push([d, pos.getZ(i)]);
+            if (d < best) best = d;
+          }
+        }
+      }
+      if (near.length >= 3) break;
+    }
+    if (!near.length) return -0.08;
+    for (const [d, z] of near) if (d <= best + 0.008) minZ = Math.min(minZ, z);
+    let sum = 0, total = 0;
+    for (const [d, z] of near) {
+      if (d > best + 0.008 || z > minZ + 0.025) continue;
+      const w = 1 / (0.002 + d * d / 0.001);
+      sum += z * w; total += w;
+    }
+    const out = sum / total;
+    frontCache.set(key, out);
+    return out;
+  }
+  const radialCache = new Map();
+  // 頸部與肩部截面：回傳以 (0, cz) 為中心的角度方向半徑
+  function ring(y) {
+    const yy = Math.round(y * 200) / 200;
+    if (radialCache.has(yy)) return radialCache.get(yy);
+    const segs = 48;
+    const rad = new Float32Array(segs);
+    const yi = Math.floor(yy / cell);
+    for (let b = yi - 1; b <= yi + 1; b++) {
+      for (const i of radial.get(b) || []) {
+        if (Math.abs(pos.getY(i) - yy) > 0.012) continue;
+        const x = pos.getX(i), z = pos.getZ(i) - cz;
+        const a = Math.atan2(x, -z);
+        const s = ((Math.round(a / (Math.PI * 2) * segs) % segs) + segs) % segs;
+        rad[s] = Math.max(rad[s], Math.hypot(x, z));
+      }
+    }
+    for (let pass = 0; pass < 6; pass++) {
+      const copy = rad.slice();
+      for (let s = 0; s < segs; s++) if (!copy[s]) {
+        const l = copy[(s + segs - 1) % segs], r = copy[(s + 1) % segs];
+        if (l || r) rad[s] = l && r ? (l + r) / 2 : (l || r);
+      }
+    }
+    const sm = new Float32Array(segs);
+    for (let s = 0; s < segs; s++) sm[s] = (rad[(s + segs - 1) % segs] + 2 * rad[s] + rad[(s + 1) % segs]) / 4;
+    radialCache.set(yy, sm);
+    return sm;
+  }
+  function neckPoint(a, y, ease) {
+    const sm = ring(y);
+    const f = ((a / (Math.PI * 2) * 48) % 48 + 48) % 48;
+    const i = Math.floor(f), t = f - i;
+    const rad = lerp(sm[i], sm[(i + 1) % 48], t) + ease;
+    return [Math.sin(a) * rad, y, cz - Math.cos(a) * rad];
+  }
+  an._accessorySurface = { front, neckPoint, cz };
+  return an._accessorySurface;
+}
+
+// 有厚度的封閉布片。u 由畫面左至右不一定固定，依外表面朝向自動修正繞序。
+function thickGrid(rows, cols, point, thickness, skin, direction = null) {
   const positions = [], uvs = [], colors = [], skinIndices = [], skinWeights = [], indices = [];
-  const stride = segs + 1;
-  const rows = 3;
-  for (let r = 0; r <= rows; r++) {
-    const t = r / rows;
-    for (let s = 0; s <= segs; s++) {
-      const ss = s % segs;
-      const ang = (ss / segs) * Math.PI * 2 - Math.PI;
-      const frontPoint = Math.exp(-Math.pow((Math.abs(ang) - 0.34) / 0.24, 2));
-      const drop = 0.022 + frontPoint * 0.032;
-      const y = lerp(1.404, 1.404 - drop, t);
-      const rad = Math.min(rNeck[ss], 0.072) + ease * 0.65 + t * (0.014 + frontPoint * 0.010);
-      const x = Math.sin(ang) * rad;
-      const z = cz - Math.cos(ang) * rad;
-      positions.push(x, y, z);
-      uvs.push((s / segs) * 4, t);
-      const ao = r === rows ? 0.80 : (r === 0 ? 0.90 : 1.0);
-      colors.push(ao, ao, ao);
-      const bw = an.nearestWeights(x, 1.39, z, 'torso');
+  const stride = cols + 1, count = (rows + 1) * stride;
+  const grid = [];
+  for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) grid.push(point(r / rows, c / cols));
+  const at = (r, c) => grid[clamp(r, 0, rows) * stride + clamp(c, 0, cols)];
+  for (let layer = 0; layer < 2; layer++) {
+    for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) {
+      const p = at(r, c);
+      let d;
+      if (direction) d = direction(p);
+      else d = [0, 0, 1];
+      const th = typeof thickness === 'function' ? thickness(r / rows, c / cols) : thickness;
+      const off = layer ? th : 0;
+      positions.push(p[0] + d[0] * off, p[1] + d[1] * off, p[2] + d[2] * off);
+      uvs.push(c / cols, r / rows);
+      const shade = (p[3] == null ? 1 : p[3]) * (layer ? 0.82 : 1);
+      colors.push(shade, shade, shade);
+      const bw = typeof skin === 'function' ? skin(p) : skin;
       skinIndices.push(...bw.idx);
       skinWeights.push(...bw.w);
     }
   }
+  // 判斷外表面應朝向外（與內側位移方向相反）
+  let score = 0;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const a = r * stride + c, b = a + 1, cc = a + stride;
+    const ux = positions[cc*3] - positions[a*3], uy = positions[cc*3+1] - positions[a*3+1], uz = positions[cc*3+2] - positions[a*3+2];
+    const vx = positions[b*3] - positions[a*3], vy = positions[b*3+1] - positions[a*3+1], vz = positions[b*3+2] - positions[a*3+2];
+    const n = [uy*vz-uz*vy, uz*vx-ux*vz, ux*vy-uy*vx];
+    for (let k = 0; k < 3; k++) score += n[k] * (positions[(a+count)*3+k] - positions[a*3+k]);
+  }
+  const flip = score > 0;
+  const tri = (a, b, c) => { if (flip) indices.push(a, c, b); else indices.push(a, b, c); };
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const a = r * stride + c, b = a + 1, cc = a + stride, d = cc + 1;
+    tri(a, cc, b); tri(b, cc, d);
+    tri(a + count, b + count, cc + count);
+    tri(b + count, d + count, cc + count);
+  }
+  const edge = (a, b) => {
+    tri(b, a, a + count);
+    tri(b, a + count, b + count);
+  };
+  for (let c = 0; c < cols; c++) {
+    edge(c + 1, c);
+    edge(rows * stride + c, rows * stride + c + 1);
+  }
   for (let r = 0; r < rows; r++) {
-    for (let s = 0; s < segs; s++) {
-      const a = r * stride + s, b = a + 1, c = a + stride, d = c + 1;
-      indices.push(a, c, b, b, c, d);
+    edge(r * stride, (r + 1) * stride);
+    edge((r + 1) * stride + cols, r * stride + cols);
+  }
+  const result = finalizeGeometry(positions, uvs, colors, skinIndices, skinWeights, indices);
+  if (result) {
+    const fitBack = new Float32Array(count * 2);
+    for (let i = 0; i < count; i++) {
+      fitBack[i] = direction ? NaN : positions[(i + count) * 3 + 2];
+      fitBack[i + count] = fitBack[i];
+    }
+    result.setAttribute('fitBack', new THREE.BufferAttribute(fitBack, 1));
+  }
+  return result;
+}
+
+function accessoryTube(path, radius, skin, segs = 10, flatten = 1) {
+  const positions = [], uvs = [], colors = [], skinIndices = [], skinWeights = [], indices = [];
+  const pts = path.map(p => new THREE.Vector3(p[0], p[1], p[2]));
+  const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+  const steps = Math.max(8, (path.length - 1) * 6);
+  let prevN = null;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const p = curve.getPoint(t);
+    const tangent = curve.getTangent(t).normalize();
+    let n;
+    if (!prevN) {
+      const ref = Math.abs(tangent.z) < 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
+      n = new THREE.Vector3().crossVectors(tangent, ref).normalize();
+    } else {
+      n = prevN.clone().addScaledVector(tangent, -prevN.dot(tangent)).normalize();
+    }
+    const b = new THREE.Vector3().crossVectors(tangent, n).normalize();
+    prevN = n;
+    const rad = typeof radius === 'function' ? radius(t) : radius;
+    for (let s = 0; s <= segs; s++) {
+      const a = s / segs * Math.PI * 2;
+      const v = p.clone().addScaledVector(n, Math.cos(a) * rad).addScaledVector(b, Math.sin(a) * rad * flatten);
+      positions.push(v.x, v.y, v.z);
+      uvs.push(s / segs, t);
+      colors.push(1, 1, 1);
+      const bw = typeof skin === 'function' ? skin([v.x, v.y, v.z]) : skin;
+      skinIndices.push(...bw.idx); skinWeights.push(...bw.w);
     }
   }
-  return finalizeGeometry(positions, uvs, colors, skinIndices, skinWeights, indices);
+  const stride = segs + 1;
+  for (let i = 0; i < steps; i++) for (let s = 0; s < segs; s++) {
+    const a = i * stride + s, b = a + 1, c = a + stride, d = c + 1;
+    indices.push(a, b, c, b, d, c);
+  }
+  // 端面
+  for (const end of [0, steps]) {
+    const p = curve.getPoint(end / steps);
+    const center = positions.length / 3;
+    positions.push(p.x, p.y, p.z); uvs.push(.5, .5); colors.push(.92,.92,.92);
+    const bw = typeof skin === 'function' ? skin([p.x,p.y,p.z]) : skin;
+    skinIndices.push(...bw.idx); skinWeights.push(...bw.w);
+    for (let s = 0; s < segs; s++) {
+      const a = end * stride + s, b = a + 1;
+      if (end === 0) indices.push(center, b, a); else indices.push(center, a, b);
+    }
+  }
+  const result = finalizeGeometry(positions, uvs, colors, skinIndices, skinWeights, indices);
+  if (result) {
+    const fitBack = new Float32Array(positions.length / 3);
+    fitBack.fill(NaN);
+    for (let i = 0; i <= steps; i++) {
+      let back = -Infinity;
+      for (let k = 0; k < stride; k++) back = Math.max(back, positions[(i * stride + k) * 3 + 2]);
+      // 只調整胸前垂下的管段，頸部後方維持原路徑
+      const centerZ = curve.getPoint(i / steps).z;
+      const centerY = curve.getPoint(i / steps).y;
+      if (centerZ < -0.055 && centerY < 1.365) {
+        for (let k = 0; k < stride; k++) fitBack[i * stride + k] = back;
+      }
+    }
+    result.setAttribute('fitBack', new THREE.BufferAttribute(fitBack, 1));
+  }
+  return result;
+}
+
+
+// 襯衫翻領：立領座、向外翻折的領片，以及前方兩個尖領
+function buildShirtCollar(an, ease = 0.018) {
+  const sf = surfaceSampler(an);
+  const parts = [];
+  const inward = (p) => {
+    const dx = -p[0], dz = sf.cz - p[2];
+    const l = Math.hypot(dx, dz) || 1;
+    return [dx / l, -0.15, dz / l];
+  };
+  const skin = (p) => accessorySkin(an, p[1] > 1.385 ? 0.35 : 0.2);
+
+  // 補上原 T 恤較低的前領口，形成襯衫門襟
+  parts.push(thickGrid(10, 16, (v, u) => {
+    const a = lerp(-1.65, 1.65, u);
+    const top = 1.394 - 0.012 * Math.cos(a * 0.9) ** 2;
+    const bottom = 1.318;
+    const y = lerp(top, bottom, v);
+    const p = sf.neckPoint(a, y, 0.0035);
+    return [...p, 0.96];
+  }, 0.002, skin, inward));
+
+  for (const side of [-1, 1]) {
+    // 每側從後頸中央繞到前領口
+    const angle = (u) => side * lerp(Math.PI, 0.10, u);
+    parts.push(thickGrid(3, 24, (v, u) => {
+      const a = angle(u);
+      const front = Math.max(0, Math.cos(a));
+      const top = 1.411 - 0.014 * front * front;
+      const bot = 1.385 - 0.012 * front;
+      const y = lerp(bot, top, v);
+      return [...sf.neckPoint(a, y, 0.006), 0.96];
+    }, 0.0025, skin, inward));
+
+    parts.push(thickGrid(6, 28, (v, u) => {
+      // 前領片在下方形成尖角，領尖向外展開
+      const topA = side * lerp(Math.PI, 0.12, u);
+      const aBottom = side * lerp(Math.PI, 0.18 + 0.0 * u, u);
+      let a = lerp(topA, aBottom, v);
+      const frontness = smooth((u - 0.72) / 0.28);
+      // 用折線建立尖領：u=0.88 附近是領尖
+      const tip = u < 0.86 ? smooth((u - 0.48) / 0.38) : lerp(1, 0, (u - 0.86) / 0.14);
+      const top = 1.414 - 0.015 * Math.max(0, Math.cos(topA)) ** 2;
+      const drop = 0.029 + 0.039 * tip;
+      const y = top - v * drop;
+      // 外翻領片要覆蓋肩膀，並沿身體表面向外
+      const easeOut = 0.010 + v * (0.008 + 0.004 * frontness) + Math.max(0, ease - 0.015) * 0.2;
+      return [...sf.neckPoint(a, y, easeOut), v > 0.95 ? 0.94 : 1.04];
+    }, 0.003, skin, inward));
+  }
+  return mergeList(parts);
 }
 
 // 貼在身體前方的立體片（領帶、口袋、翻領、領巾尾、鈕扣）
@@ -1121,39 +1387,44 @@ function buildFrontPatch(an, pts, thickness = 0.005, boneName = 'spine_03') {
 }
 
 function buildSchoolBow(an) {
-  // 經典學生制服蝴蝶結領結（左右展開，清晰置於白襯衫領口前）
+  // 立體蝴蝶結：兩個迴圈、中央結與兩條短垂帶，貼在喉前領口
+  const sf = surfaceSampler(an);
+  const skin = accessorySkin(an, 0.18);
   const parts = [];
-  const zb = 0.010;
-  // 中央結
-  parts.push(buildFrontPatch(an, [
-    [[-0.014, 1.368, 0.018 + zb, 0.84], [0, 1.368, 0.025 + zb, 1.04], [0.014, 1.368, 0.018 + zb, 0.84]],
-    [[-0.013, 1.342, 0.018 + zb, 0.82], [0, 1.342, 0.025 + zb, 1.02], [0.013, 1.342, 0.018 + zb, 0.82]],
-  ], 0.006, 'spine_03'));
-  // 左右蝴蝶結翼 + 垂帶
-  for (const side of [1, -1]) {
-    const xIn = side * 0.010, xMid = side * 0.036, xOut = side * 0.056;
-    const wing = side > 0
-      ? [
-          [[xIn, 1.366, 0.028, 0.82], [xMid, 1.374, 0.033, 1.02], [xOut, 1.370, 0.028, 0.84]],
-          [[xIn, 1.346, 0.028, 0.80], [xMid, 1.338, 0.033, 0.96], [xOut, 1.342, 0.028, 0.80]],
-        ]
-      : [
-          [[xOut, 1.370, 0.028, 0.84], [xMid, 1.374, 0.033, 1.02], [xIn, 1.366, 0.028, 0.82]],
-          [[xOut, 1.342, 0.028, 0.80], [xMid, 1.338, 0.033, 0.96], [xIn, 1.346, 0.028, 0.80]],
-        ];
-    parts.push(buildFrontPatch(an, wing, 0.005, 'spine_03'));
-    const tIn = side * 0.006, tMid = side * 0.020, tOut = side * 0.032;
-    const tail = side > 0
-      ? [
-          [[tIn, 1.346, 0.028, 0.86], [tMid, 1.344, 0.032, 1.00], [tOut, 1.342, 0.028, 0.86]],
-          [[tIn * 1.6, 1.282, 0.030, 0.80], [tMid * 1.3, 1.276, 0.033, 0.92], [tOut * 1.2, 1.280, 0.028, 0.78]],
-        ]
-      : [
-          [[tOut, 1.342, 0.028, 0.86], [tMid, 1.344, 0.032, 1.00], [tIn, 1.346, 0.028, 0.86]],
-          [[tOut * 1.2, 1.280, 0.028, 0.78], [tMid * 1.3, 1.276, 0.033, 0.92], [tIn * 1.6, 1.282, 0.030, 0.80]],
-        ];
-    parts.push(buildFrontPatch(an, tail, 0.004, 'spine_03'));
+  const cy = 1.377;
+  const base = (x, y) => Math.min(sf.front(x, y) - 0.017, sf.front(0, cy) - 0.010);
+  for (const side of [-1, 1]) {
+    parts.push(thickGrid(8, 12, (v, u) => {
+      const x = side * lerp(0.005, 0.047, u);
+      const half = lerp(0.007, 0.020, Math.pow(u, 0.75));
+      const endRound = u > 0.88 ? 1 - 0.30 * ((u - 0.88) / 0.12) ** 2 : 1;
+      const yy = (0.5 - v) * 2;
+      // 外側中央略向內收，呈現蝴蝶結的折痕
+      const notch = u > 0.85 ? 0.004 * (1 - Math.abs(yy)) * ((u - 0.85) / 0.15) : 0;
+      const y = cy + yy * half * endRound + 0.004 * u;
+      const puff = Math.sin(Math.PI * Math.pow(u, 0.8) * 0.85) * (1 - 0.55 * yy * yy);
+      const z = base(x, y) - 0.004 - 0.010 * puff;
+      const fold = 0.90 + 0.12 * Math.sin(Math.PI * v) - 0.10 * (1 - u);
+      return [x - side * notch, y, z, fold];
+    }, (v, u) => 0.004 + 0.006 * Math.sin(Math.PI * u) * Math.sin(Math.PI * (0.1 + 0.8 * v)), skin));
+
+    parts.push(thickGrid(10, 4, (v, u) => {
+      const center = side * lerp(0.005, 0.023, v);
+      const half = lerp(0.007, 0.012, v);
+      const x = center + (u - 0.5) * 2 * half;
+      // 燕尾切口
+      const cut = (1 - Math.abs(u * 2 - 1)) * 0.007 * smooth((v - 0.75) / 0.25);
+      const y = lerp(cy - 0.008, cy - 0.047, v) + cut;
+      const z = Math.min(sf.front(x, y) - 0.010, base(x, y) + 0.001);
+      return [x, y, z - 0.002, 0.86 + 0.10 * Math.sin(Math.PI * u)];
+    }, 0.003, skin));
   }
+  parts.push(thickGrid(6, 6, (v, u) => {
+    const x = lerp(-0.010, 0.010, u);
+    const y = cy + lerp(0.012, -0.012, v);
+    const bulge = Math.sin(Math.PI * u) * Math.sin(Math.PI * v);
+    return [x * (0.88 + 0.12 * Math.abs(v * 2 - 1)), y, base(x, y) - 0.014 - 0.005 * bulge, 0.88 + 0.14 * bulge];
+  }, 0.009, skin));
   return mergeList(parts);
 }
 
@@ -1206,84 +1477,242 @@ function buildButtons(an, ys, zOff = 0.028) {
 }
 
 function buildFlightScarf(an) {
-  // 優雅貼頸航空絲巾：繞頸一圈（半徑約 5.8cm，不再橫跨雙肩）+ 右鎖骨立體絲巾結與垂帶
+  // 貼頸航空絲巾：繞頸絲巾 + 立體側結與短垂尾
+  const sf = surfaceSampler(an);
+  const skin = (p) => accessorySkin(an, lerp(0.15, 0.4, smooth((p[1] - 1.35) / 0.06)));
   const parts = [];
-  const segs = 36, rows = 4;
-  const positions = [], uvs = [], colors = [], skinIndices = [], skinWeights = [], indices = [];
-  const neckBone = an.boneIndex('neck_01'), chestBone = an.boneIndex('spine_03');
-  for (let r = 0; r <= rows; r++) {
-    const t = r / rows;
-    const y = lerp(1.404, 1.366, t);
-    const rx = lerp(0.056, 0.064, t);
-    const rz = lerp(0.058, 0.068, t);
-    const cz = lerp(0.002, -0.006, t);
-    const shade = 0.84 + 0.16 * Math.sin(t * Math.PI);
-    for (let s = 0; s <= segs; s++) {
-      const a = (s / segs) * Math.PI * 2;
-      const x = Math.sin(a) * rx;
-      const z = cz - Math.cos(a) * rz;
-      positions.push(x, y, z);
-      uvs.push(s / segs * 4, t);
-      colors.push(shade, shade, shade);
-      skinIndices.push(neckBone, chestBone, 0, 0);
-      skinWeights.push(0.55 * (1 - t) + 0.25, 0.45 * t + 0.20, 0, 0);
-    }
+  parts.push(thickGrid(6, 48, (v, u) => {
+    const a = lerp(-Math.PI, Math.PI, u);
+    const front = Math.max(0, Math.cos(a));
+    const y = lerp(1.407 - front * 0.008, 1.365 - front * 0.006, v);
+    const fold = Math.sin(v * Math.PI) * 0.004;
+    const rx = lerp(0.055, 0.060, v) + fold;
+    const rz = lerp(0.055, 0.059, v) + fold;
+    return [Math.sin(a) * rx, y, -0.022 - Math.cos(a) * (rz - .004), 0.90 + 0.10 * Math.sin(v * Math.PI)];
+  }, 0.003, skin, (p) => {
+    const dx = -p[0], dz = sf.cz - p[2], l = Math.hypot(dx, dz) || 1;
+    return [dx / l, 0, dz / l];
+  }));
+
+  const frontFlight = (x, y) => sf.front(x, y) - 0.010 - 0.020 * (1 - smooth((y - 1.30) / 0.04));
+  // 兩片交疊的絲巾垂尾
+  for (const k of [0, 1]) {
+    parts.push(thickGrid(10, 5, (v, u) => {
+      const cx = lerp(0.014, k ? -0.006 : 0.025, v);
+      const half = k ? lerp(0.008, 0.013, v) : lerp(0.009, 0.017, Math.sin(Math.min(1, v * 1.1) * Math.PI * 0.65));
+      const taper = v > 0.8 ? lerp(1, 0.15, (v - 0.8) / 0.2) : 1;
+      const x = cx + (u - 0.5) * 2 * Math.max(0.002, half * taper);
+      const y = lerp(1.363, k ? 1.302 : 1.278, v);
+      return [x, y, frontFlight(x, y) - (k ? 0.002 : 0.006) - 0.002 * Math.sin(Math.PI*u), (k ? 0.82 : 0.92) + 0.08*Math.sin(Math.PI*u)];
+    }, 0.003, accessorySkin(an, 0.12)));
   }
-  const stride = segs + 1;
-  for (let r = 0; r < rows; r++) {
-    for (let s = 0; s < segs; s++) {
-      const a = r * stride + s, b = a + 1, c = a + stride, d = c + 1;
-      indices.push(a, c, b, b, c, d);
-    }
-  }
-  parts.push(finalizeGeometry(positions, uvs, colors, skinIndices, skinWeights, indices));
-  // 前側斜結與小巧絲巾垂尾（貼於領口前，不干擾肩膀）
-  const knot = buildFrontPatch(an, [
-    [[0.006, 1.376, 0.014, 0.88], [0.020, 1.376, 0.020, 1.06], [0.034, 1.374, 0.014, 0.88]],
-    [[0.008, 1.354, 0.014, 0.84], [0.022, 1.352, 0.020, 1.02], [0.036, 1.352, 0.014, 0.84]],
-  ], 0.005, 'spine_03');
-  const tail = buildFrontPatch(an, [
-    [[0.012, 1.356, 0.014, 0.90], [0.025, 1.354, 0.019, 1.04], [0.036, 1.350, 0.014, 0.88]],
-    [[0.016, 1.310, 0.014, 0.90], [0.030, 1.304, 0.019, 1.02], [0.043, 1.298, 0.013, 0.86]],
-    [[0.020, 1.270, 0.013, 0.82], [0.033, 1.264, 0.017, 0.94], [0.044, 1.260, 0.012, 0.78]],
-  ], 0.004, 'spine_03');
-  parts.push(knot, tail);
+  parts.push(thickGrid(6, 8, (v, u) => {
+    const x = lerp(0.001, 0.030, u);
+    const y = lerp(1.380, 1.354, v) - (u - .5) * .006;
+    const bulge = Math.sin(Math.PI*u)*Math.sin(Math.PI*v);
+    return [x, y, frontFlight(x,y) - 0.012 - .005*bulge, .88 + .14*bulge];
+  }, .010, accessorySkin(an, .18)));
   return mergeList(parts);
 }
 
 function buildNurseBadge(an) {
-  // 左胸護理師識別證名牌（清楚區隔護士與瑜珈服）
-  return buildFrontPatch(an, [
-    [[0.042, 1.252, 0.024, 0.96], [0.062, 1.252, 0.027, 1.04], [0.082, 1.252, 0.024, 0.96]],
-    [[0.042, 1.216, 0.024, 0.92], [0.062, 1.216, 0.027, 1.00], [0.082, 1.216, 0.024, 0.92]],
-  ], 0.003, 'spine_03');
+  // 左胸護理師識別證：貼合刷手服胸前的立體名牌
+  const sf = surfaceSampler(an);
+  const skin = accessorySkin(an, 0);
+  const parts = [];
+  parts.push(thickGrid(6, 8, (v, u) => {
+    const x = lerp(0.040, 0.084, u);
+    const y = lerp(1.253, 1.219, v);
+    const corner = (u === 0 || u === 1) ? 0.002 : 0;
+    const yy = y + (v === 0 ? -corner : v === 1 ? corner : 0);
+    return [x, yy, sf.front(x, yy) - 0.018, 1];
+  }, 0.004, skin));
+  // 名牌上的橫條
+  for (const line of [0, 1]) {
+    parts.push(thickGrid(1, 6, (v, u) => {
+      const x = lerp(0.047, line ? 0.073 : 0.077, u);
+      const y = lerp(1.244 - line*.011, 1.241 - line*.011, v);
+      return [x, y, sf.front(x,y)-.0188, .58];
+    }, .001, skin));
+  }
+  return mergeList(parts);
 }
 
 function buildStethoscope(an) {
-  // 醫師聽診器軟管（自然垂掛於頸部兩側至胸口）
+  // 醫師聽診器：繞過後頸，沿白袍兩側垂至胸口
+  const sf = surfaceSampler(an);
   const parts = [];
-  for (const side of [1, -1]) {
-    const xTop = side * 0.056, xMid = side * 0.064, xBot = side * 0.058;
-    const w = 0.007;
-    const rows = [
-      [[xTop - w, 1.388, 0.018, 0.82], [xTop, 1.388, 0.024, 1.0], [xTop + w, 1.388, 0.018, 0.82]],
-      [[xMid - w, 1.300, 0.022, 0.82], [xMid, 1.300, 0.028, 1.0], [xMid + w, 1.300, 0.022, 0.82]],
-      [[xBot - w, 1.190, 0.024, 0.82], [xBot, 1.190, 0.030, 1.0], [xBot + w, 1.190, 0.024, 0.82]],
-    ];
-    parts.push(buildFrontPatch(an, rows, 0.004, 'spine_03'));
+  const skin = (p) => {
+    if (p[1] < 1.30) return accessorySkin(an, 0);
+    return accessorySkin(an, .35 * smooth((p[1]-1.30)/.10));
+  };
+  const frontCoat = (x,y) => sf.front(x,y) - .041;
+  const path = [];
+  const left = [
+    [-.058,1.222], [-.064,1.285], [-.066,1.345]
+  ];
+  for (let k = 0; k <= 10; k++) {
+    const y = lerp(1.222, 1.345, k / 10);
+    const x = lerp(-.058, -.066, k / 10);
+    path.push([x,y,frontCoat(x,y)]);
   }
-  // 聽診頭圓盤（右側胸前）
-  parts.push(buildFrontPatch(an, [
-    [[0.046, 1.192, 0.026, 0.85], [0.058, 1.196, 0.032, 1.05], [0.070, 1.192, 0.026, 0.85]],
-    [[0.046, 1.170, 0.026, 0.80], [0.058, 1.166, 0.032, 0.98], [0.070, 1.170, 0.026, 0.80]],
-  ], 0.005, 'spine_03'));
+  for (const a of [-1.25,-1.8,-2.5,-Math.PI]) path.push(sf.neckPoint(a, 1.397 + .006*Math.abs(a)/Math.PI, .025));
+  for (const a of [2.5,1.8,1.25]) path.push(sf.neckPoint(a,1.397 + .006*Math.abs(a)/Math.PI,.043));
+  for (let k = 0; k <= 10; k++) {
+    const y = lerp(1.345, 1.202, k / 10);
+    const x = lerp(.066, .058, k / 10);
+    path.push([x,y,frontCoat(x,y)]);
+  }
+  parts.push(accessoryTube(path, .0055, skin, 10));
+
+  // 雙側耳管末端
+  for (const side of [-1,1]) {
+    if (side < 0) {
+      parts.push(accessoryTube([
+        [-.058,1.226,frontCoat(-.058,1.226)],
+        [-.052,1.205,frontCoat(-.052,1.205)],
+        [-.044,1.194,frontCoat(-.044,1.194)]
+      ], .004, accessorySkin(an,0), 8));
+    }
+  }
+  // 聽診頭圓盤
+  const cx=.058, cy=1.184;
+  parts.push(accessoryDisc(an, cx, cy, .016, frontCoat(cx,cy)-.004, .010, accessorySkin(an,0)));
   return mergeList(parts);
+}
+
+function accessoryDisc(an, cx, cy, radius, z, depth, skin) {
+  return thickGrid(8, 12, (v,u) => {
+    // 由上到下的圓盤截面
+    const yy=lerp(1,-1,v);
+    const half=Math.sqrt(Math.max(.002,1-yy*yy));
+    const x=cx+lerp(-half,half,u)*radius;
+    const y=cy+yy*radius;
+    const rr=(yy*yy)+((u*2-1)*half)**2;
+    return [x,y,z-.002*(1-Math.min(1,rr)), rr>.65? .82:1.0];
+  }, depth, skin);
 }
 
 // ── 主建構函式：回傳某職業服裝的各分層衣片 ──
 // piece: { role, layer, fabric, geometry, hasBack }
 // role: 'main' | 'secondary' | 'white' | 'accent' | 'trim'
 // layer: 0=內搭褲/內搭衣, 1=外罩上衣/裙/白袍, 2=立體細節（領、翻領、口袋、領帶、領巾）
+
+// 將胸前配件放到實際載入衣物的外表面，避免被較寬鬆的布料蓋住。
+export function fitOccupationAccessories(glbPieces, overlays) {
+  const targets = overlays.filter((p) => p.fitFront);
+  if (!targets.length) return;
+  const cell = 0.02;
+  const grid = new Map();
+  const surfaces = glbPieces.concat(overlays.filter((p) => !p.fitFront));
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const p of targets) {
+    const a = p.geometry.attributes.position;
+    for (let i = 0; i < a.count; i++) {
+      minX = Math.min(minX, a.getX(i)); maxX = Math.max(maxX, a.getX(i));
+      minY = Math.min(minY, a.getY(i)); maxY = Math.max(maxY, a.getY(i));
+    }
+  }
+  for (const piece of surfaces) {
+    const g = piece.geometry;
+    const pos = g.attributes.position;
+    const idx = g.index;
+    const count = idx ? idx.count : pos.count;
+    for (let t = 0; t < count; t += 3) {
+      const ia = idx ? idx.getX(t) : t, ib = idx ? idx.getX(t + 1) : t + 1, ic = idx ? idx.getX(t + 2) : t + 2;
+      const ax = pos.getX(ia), ay = pos.getY(ia), az = pos.getZ(ia);
+      const bx = pos.getX(ib), by = pos.getY(ib), bz = pos.getZ(ib);
+      const cx = pos.getX(ic), cy = pos.getY(ic), cz = pos.getZ(ic);
+      if (Math.min(az, bz, cz) > -0.01) continue;
+      const x0 = Math.min(ax, bx, cx), x1 = Math.max(ax, bx, cx);
+      const y0 = Math.min(ay, by, cy), y1 = Math.max(ay, by, cy);
+      if (x1 < minX || x0 > maxX || y1 < minY || y0 > maxY) continue;
+      const den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+      if (Math.abs(den) < 1e-12) continue;
+      const tri = { ax, ay, az, bx, by, bz, cx, cy, cz, den };
+      for (let gx = Math.floor(Math.max(x0, minX) / cell); gx <= Math.floor(Math.min(x1, maxX) / cell); gx++) {
+        for (let gy = Math.floor(Math.max(y0, minY) / cell); gy <= Math.floor(Math.min(y1, maxY) / cell); gy++) {
+          const key = gx + ',' + gy;
+          if (!grid.has(key)) grid.set(key, []);
+          grid.get(key).push(tri);
+        }
+      }
+    }
+  }
+  function hit(x, y) {
+    let best = Infinity;
+    const list = grid.get(Math.floor(x / cell) + ',' + Math.floor(y / cell)) || [];
+    for (const t of list) {
+      const u = ((t.by - t.cy) * (x - t.cx) + (t.cx - t.bx) * (y - t.cy)) / t.den;
+      const v = ((t.cy - t.ay) * (x - t.cx) + (t.ax - t.cx) * (y - t.cy)) / t.den;
+      if (u < -1e-5 || v < -1e-5 || u + v > 1.00001) continue;
+      const z = u * t.az + v * t.bz + (1 - u - v) * t.cz;
+      if (z < best) best = z;
+    }
+    return best;
+  }
+
+  for (const piece of targets) {
+    const g = piece.geometry;
+    const pos = g.attributes.position;
+    const n = pos.count;
+    const original = new Float32Array(n);
+    const surface = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      original[i] = pos.getZ(i);
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      surface[i] = (y <= piece.fitFront.maxY && z < -0.035) ? hit(x, y) : Infinity;
+    }
+
+    const fitBack = g.attributes.fitBack;
+    const shift = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      if (!fitBack || !Number.isFinite(surface[i])) continue;
+      const back = fitBack.getX(i);
+      if (!Number.isFinite(back)) continue;
+      let delta = surface[i] - 0.0025 - back;
+      if (piece.role !== 'trim') delta = Math.min(0, delta);
+      const y = pos.getY(i);
+      if (piece.role === 'trim' && y > 1.345) {
+        delta *= 1 - smooth((y - 1.345) / 0.020);
+      }
+      shift[i] = Math.min(delta, surface[i] - 0.0015 - original[i]);
+    }
+
+    // 沿配件網格平滑位移，減少表面起伏造成的折痕
+    const neighbors = Array.from({ length: n }, () => []);
+    const ix = g.index.array;
+    for (let t = 0; t < ix.length; t += 3) {
+      for (let k = 0; k < 3; k++) {
+        const u = ix[t + k], v = ix[t + (k + 1) % 3];
+        neighbors[u].push(v); neighbors[v].push(u);
+      }
+    }
+    let current = shift;
+    for (let iter = 0; iter < 2; iter++) {
+      const next = new Float32Array(current);
+      for (let i = 0; i < n; i++) {
+        if (!fitBack || !Number.isFinite(fitBack.getX(i)) || !neighbors[i].length) continue;
+        let sum = current[i] * 2, count = 2;
+        for (const j of neighbors[i]) { sum += current[j]; count++; }
+        next[i] = sum / count;
+      }
+      current = next;
+    }
+    for (let i = 0; i < n; i++) {
+      let delta = current[i];
+      if (fitBack && Number.isFinite(fitBack.getX(i)) && Number.isFinite(surface[i])) {
+        delta = Math.min(delta, surface[i] - 0.0015 - fitBack.getX(i));
+      }
+      pos.setZ(i, original[i] + delta);
+    }
+    if (fitBack) g.deleteAttribute('fitBack');
+    pos.needsUpdate = true;
+    g.computeVertexNormals();
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+  }
+}
 
 export function buildOccupationPieces(body, outfitId, opts = {}) {
   if (!body || !body.geometry || !body.skeleton) return [];
@@ -1301,6 +1730,7 @@ export function buildOccupationPieces(body, outfitId, opts = {}) {
       layer: o.layer == null ? 1 : o.layer,
       fabric: o.fabric || 'cotton',
       hasBack: o.hasBack !== false,
+      fitFront: o.fitFront || null,
       geometry,
     });
   };
@@ -1317,12 +1747,14 @@ export function buildOccupationPieces(body, outfitId, opts = {}) {
         top: 1.355, cuff: 1.155, ease: 0.020, cuffFlare: 0.012, minR: 0.056,
       })]), { layer: 1, fabric: 'linen' });
     }
-    // 胸前識別證 + 雙側下擺口袋
-    add('accent', buildNurseBadge(an), { layer: 2, fabric: 'satin', hasBack: false });
-    add('trim', mergeList([
-      buildPocket(an, 0.045, 0.112, 0.96, 0.87, 0.024),
-      buildPocket(an, -0.112, -0.045, 0.96, 0.87, 0.024),
-    ]), { layer: 2, fabric: 'linen', hasBack: false });
+    // 胸前識別證；口袋已隨刷手服離線烘焙
+    add('accent', buildNurseBadge(an), { layer: 2, fabric: 'satin', hasBack: true, fitFront: { maxY: 1.30 } });
+    if (!withGlb) {
+      add('trim', mergeList([
+        buildPocket(an, 0.045, 0.112, 0.96, 0.87, 0.024),
+        buildPocket(an, -0.112, -0.045, 0.96, 0.87, 0.024),
+      ]), { layer: 2, fabric: 'linen', hasBack: true });
+    }
   } else if (id === 'student') {
     if (!withGlb) {
       add('white', buildDrapedTorso(an, {
@@ -1332,14 +1764,16 @@ export function buildOccupationPieces(body, outfitId, opts = {}) {
         top: 1.355, cuff: 1.16, ease: 0.018, cuffFlare: 0.010, minR: 0.054,
       })]), { layer: 0, fabric: 'linen' });
     }
-    // 及膝 24 道刀褶百褶裙 + 立體腰頭
-    add('main', buildSkirt(an, {
-      waist: 0.99, hem: 0.50, pleats: 24, pleatDepth: 0.020, ease: 0.020, flare: 0.058,
-    }), { layer: 1, fabric: 'suit' });
-    add('main', buildBand(an, 1.008, 0.968, 0.022, 64, 0.86), { layer: 2, fabric: 'suit', hasBack: false });
+    // 及膝 24 道刀褶百褶裙 + 立體腰頭（退路）
+    if (!withGlb) {
+      add('main', buildSkirt(an, {
+        waist: 0.99, hem: 0.50, pleats: 24, pleatDepth: 0.020, ease: 0.020, flare: 0.058,
+      }), { layer: 1, fabric: 'suit' });
+      add('main', buildBand(an, 1.008, 0.968, 0.022, 64, 0.86), { layer: 2, fabric: 'suit', hasBack: false });
+    }
     // 立體白襯衫翻領 + 酒紅學院蝴蝶結
     add('white', buildShirtCollar(an, 0.015), { layer: 2, fabric: 'linen' });
-    add('accent', buildSchoolBow(an), { layer: 2, fabric: 'satin', hasBack: false });
+    add('accent', buildSchoolBow(an), { layer: 2, fabric: 'satin', hasBack: true, fitFront: { maxY: 1.41 } });
   } else if (id === 'office') {
     if (!withGlb) {
       add('white', buildDrapedTorso(an, {
@@ -1371,21 +1805,23 @@ export function buildOccupationPieces(body, outfitId, opts = {}) {
         waist: 0.99, hem: 0.11, hipEase: 0.017, legEase: 0.018, thighMinR: 0.085, ankleMinR: 0.060,
       }), { layer: 0, fabric: 'suit' });
     }
-    // 修身開襟及膝醫師白袍（合肩立體長袖，不再像寬筒帳篷）
-    add('white', buildDrapedTorso(an, {
-      top: 1.390, hem: 0.56, rows: 26, ease: 0.024, drape: 0.82, flare: 0.028, openGap: 0.34,
-    }), { layer: 1, fabric: 'linen' });
-    add('white', mergeList([buildFittedShell(body, an, { top: 1.394, hem: 1.24, offset: 0.019, arms: true, cuff: 1.22, scoop: true }), buildSleeves(an, {
-      top: 1.356, cuff: 0.885, ease: 0.019, cuffFlare: 0.005, minR: 0.044,
-    })]), { layer: 1, fabric: 'linen' });
-    // 白袍翻領 + 胸袋 + 左右大貼袋 + 聽診器
-    add('white', mergeList([
-      buildLapels(an, { zOff: 0.030, topY: 1.38, botY: 1.12, width: 0.038, gapTop: 0.056, gapBot: 0.044 }),
-      buildPocket(an, 0.065, 0.122, 1.24, 1.17, 0.032),
-      buildPocket(an, 0.072, 0.144, 0.92, 0.80, 0.036),
-      buildPocket(an, -0.144, -0.072, 0.92, 0.80, 0.036),
-    ]), { layer: 2, fabric: 'linen', hasBack: false });
-    add('trim', buildStethoscope(an), { layer: 2, fabric: 'satin', hasBack: false });
+    if (!withGlb) {
+      // 修身開襟及膝醫師白袍（合肩立體長袖，不再像寬筒帳篷）
+      add('white', buildDrapedTorso(an, {
+        top: 1.390, hem: 0.56, rows: 26, ease: 0.024, drape: 0.82, flare: 0.028, openGap: 0.34,
+      }), { layer: 1, fabric: 'linen' });
+      add('white', mergeList([buildFittedShell(body, an, { top: 1.394, hem: 1.24, offset: 0.019, arms: true, cuff: 1.22, scoop: true }), buildSleeves(an, {
+        top: 1.356, cuff: 0.885, ease: 0.019, cuffFlare: 0.005, minR: 0.044,
+      })]), { layer: 1, fabric: 'linen' });
+      // 白袍翻領 + 胸袋 + 左右大貼袋 + 聽診器
+      add('white', mergeList([
+        buildLapels(an, { zOff: 0.030, topY: 1.38, botY: 1.12, width: 0.038, gapTop: 0.056, gapBot: 0.044 }),
+        buildPocket(an, 0.065, 0.122, 1.24, 1.17, 0.032),
+        buildPocket(an, 0.072, 0.144, 0.92, 0.80, 0.036),
+        buildPocket(an, -0.144, -0.072, 0.92, 0.80, 0.036),
+      ]), { layer: 2, fabric: 'linen', hasBack: false });
+    }
+    if (!withGlb) add('trim', buildStethoscope(an), { layer: 2, fabric: 'satin', hasBack: true });
   } else if (id === 'flight') {
     if (!withGlb) {
       add('main', buildSkirt(an, {
@@ -1403,21 +1839,23 @@ export function buildOccupationPieces(body, outfitId, opts = {}) {
       ]), { layer: 2, fabric: 'satin', hasBack: false });
     }
     // 貼頸航空絲巾（與 MakeHuman CC0 套裝完美搭配）
-    add('accent', buildFlightScarf(an), { layer: 2, fabric: 'satin' });
+    add('accent', buildFlightScarf(an), { layer: 2, fabric: 'satin', hasBack: true, fitFront: { maxY: 1.382 } });
   } else if (id === 'yoga') {
-    // 瑜珈老師：與護士截然不同的運動剪裁——無袖短版運動背心（露臂、微露腰際）+ 深炭色高腰塑型瑜珈褲
-    add('secondary', buildFittedShell(body, an, {
-      top: 1.045, hem: 0.095, offset: 0.0065, arms: false,
-    }), { layer: 0, fabric: 'knit', hasBack: false });
-    // 高腰寬版塑型腰頭
-    add('secondary', buildBand(an, 1.052, 0.992, 0.010, 56, 0.82), { layer: 1, fabric: 'knit', hasBack: false });
-    // 無袖短版運動上衣（大方領口、美背肩帶、下擺止於腰線上方，與長袖/短袖寬鬆刷手服完全不同）
-    add('main', buildFittedShell(body, an, {
-      top: 1.385, hem: 1.095, offset: 0.008, arms: false, scoop: true, tankCut: true,
-    }), { layer: 1, fabric: 'knit', hasBack: false });
-    // 運動下擺鬆緊收口帶
-    add('trim', buildBand(an, 1.112, 1.088, 0.012, 56, 0.88), { layer: 2, fabric: 'knit', hasBack: false });
-  }
-
+    if (!withGlb) {
+      // 瑜珈老師：與護士截然不同的運動剪裁——無袖短版運動背心（露臂、微露腰際）+ 深炭色高腰塑型瑜珈褲
+      add('secondary', buildFittedShell(body, an, {
+        top: 1.045, hem: 0.095, offset: 0.010, arms: false,
+      }), { layer: 0, fabric: 'knit', hasBack: true });
+      // 高腰寬版塑型腰頭
+      add('secondary', buildBand(an, 1.052, 0.992, 0.010, 56, 0.82), { layer: 1, fabric: 'knit', hasBack: true });
+      // 無袖短版運動上衣（大方領口、美背肩帶、下擺止於腰線上方，與長袖/短袖寬鬆刷手服完全不同）
+      add('main', buildFittedShell(body, an, {
+        top: 1.395, hem: 1.012, offset: 0.018, arms: false, scoop: true, tankCut: true,
+      }), { layer: 1, fabric: 'knit', hasBack: true });
+      // 運動下擺鬆緊收口帶
+      add('trim', buildBand(an, 1.112, 1.088, 0.012, 56, 0.88), { layer: 2, fabric: 'knit', hasBack: true });
+    }
+  
+    }
   return pieces;
 }
