@@ -51,7 +51,7 @@ test('服裝面板分成外罩與內衣褲，學生制服會鎖住不透明度�
   assert.match(js, /mat\.depthWrite = opaque;/, '不透明外罩須遮住底下的經絡與穴位');
   assert.match(js, /mat\.stencilWrite = opaque;/, '外罩標記被衣物覆蓋的區域');
   const sw = read('meridian-sw.js');
-  assert.match(sw, /meridian-v106-/);
+  assert.match(sw, /meridian-v107-/);
   assert.ok(sw.includes("JS_BASE + '/meridian-outfits.js',"));
   assert.ok(sw.includes("url.pathname === JS_BASE + '/meridian-outfits.js'"));
 });

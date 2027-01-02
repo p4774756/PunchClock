@@ -2320,13 +2320,26 @@ function mount(doc, win) {
   }
 
   /**
-   * 3D 按 Esc：搜尋結果開著先收合搜尋；穴位資訊卡開著就關閉卡片；
+   * 3D 按 Esc：搜尋結果開著先收合搜尋；側邊面板開著就收合面板；穴位資訊卡開著就關閉卡片；
    * 從經絡規則／養生功法點經絡進來的（fromList），回到原本那一頁並保留捲動位置；其餘情況留在 3D。
    */
   function escape3d() {
     if (search3dResults && !search3dResults.hidden) {
       close3dSearch(true);
       return;
+    }
+    for (const [panel, close, toggle] of [
+      [viewPanel3d, setViewPanelOpen, viewToggleBtn3d],
+      [layersPanel3d, setLayersPanelOpen, layersToggleBtn3d],
+      [posePanel3d, setPosePanelOpen, poseToggleBtn3d],
+      [outfitPanel3d, setOutfitPanelOpen, outfitToggleBtn3d]
+    ]) {
+      if (panel && !panel.hidden) {
+        const restoreFocus = !!doc.activeElement && panel.contains(doc.activeElement);
+        close(false);
+        if (restoreFocus && toggle) toggle.focus({ preventScroll: true });
+        return;
+      }
     }
     if (card3d && !card3d.hidden) {
       cancelPending3dFilter();
@@ -2932,7 +2945,7 @@ function mount(doc, win) {
     if (pBtn && viewer3d && viewer3d.isReady()) {
       viewer3d.setPreset(pBtn.getAttribute('data-mer-3d-preset'));
       for (const b of viewPanel3d ? viewPanel3d.querySelectorAll('[data-mer-3d-preset]') : []) b.classList.toggle('is-on', b === pBtn);
-      setViewPanelOpen(false); // 選好視角就自動收合，手機上比較順手
+      // 面板保持開啟，讓使用者可以連續切換視角。
       return;
     }
     const tabBtn = e.target.closest('[data-mer-3d-cloth-tab]');
@@ -3022,6 +3035,16 @@ function mount(doc, win) {
     setViewPanelOpen(!!(viewPanel3d && viewPanel3d.hidden));
   });
   if (viewCloseBtn3d) viewCloseBtn3d.addEventListener('click', () => setViewPanelOpen(false));
+  // 操作姿勢或服裝面板的拉桿後，焦點會留在輸入控制項上；此時 Esc 仍可收合面板。
+  doc.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+    if (e.key !== 'Escape' && e.key !== 'Esc') return;
+    if (!view3d || view3d.hidden || !isTyping(e.target)) return;
+    if ([viewPanel3d, layersPanel3d, posePanel3d, outfitPanel3d].some((panel) => panel && !panel.hidden && panel.contains(e.target))) {
+      e.preventDefault();
+      escape3d();
+    }
+  });
   if (search3dToggle) search3dToggle.addEventListener('click', () => {
     const open = !!(search3dBox && search3dBox.hidden);
     set3dSearchOpen(open);
