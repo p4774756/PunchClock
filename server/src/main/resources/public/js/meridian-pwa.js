@@ -5,6 +5,7 @@
  * 詳細：網址 #/代碼，含定位、主治、人體圖標點、同經穴位、上一個／下一個。
  */
 
+import { mountMeridianPicker } from './meridian-picker.js';
 import { mountQigongGlossary } from './meridian-qigong-glossary.js';
 import { OCCUPATION_PALETTES, normalizeOccupation, normalizeOccupationColor, occupationOf } from './meridian-outfits.js';
 import { decideStaleModuleRecovery, isStaleModuleError } from './meridian-stale-module.js';
@@ -2696,7 +2697,7 @@ function mount(doc, win) {
     if (view3d && !view3d.hidden) {
       // 從下拉選單選完經脈後焦點會留在選單上；此選單的方向鍵仍用於操作 3D，
       // 搜尋框等其他輸入欄位與下拉選單則維持原本的輸入操作。
-      const onMerSel3d = !!merSel3d && e.target === merSel3d;
+      const onMerSel3d = (!!merSel3d && e.target === merSel3d) || (!!e.target && typeof e.target.hasAttribute === 'function' && e.target.hasAttribute('data-mer-3d-picker-trigger'));
       if (!onMerSel3d && isTyping(e.target)) return;
       if (e.isComposing) return;
       if (e.key === 'Escape' || e.key === 'Esc') {
@@ -2827,6 +2828,7 @@ function mount(doc, win) {
     hairBtn3d.textContent = hairOn3d ? '頭髮 開' : '頭髮 關';
     if (viewer3d && viewer3d.isReady()) viewer3d.setHairVisible(hairOn3d);
   });
+  mountMeridianPicker(doc, win, merSel3d, view3d, () => state.data);
   if (merSel3d) merSel3d.addEventListener('change', () => {
     const val = merSel3d.value;
     update3dVesselIntro(val);

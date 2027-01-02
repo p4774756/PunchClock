@@ -63,7 +63,7 @@ test('nextAnatomyLayerState：體表不透明時開啟骨骼或臟腑自動切�
 
 test('meridian.html 包含圖層按鈕、體表／骨骼／臟腑控制、固定自然站姿提示與 BodyParts3D CC BY 4.0 署名', () => {
   const html = read('meridian.html');
-  assert.ok(html.includes('data-mer-3d-layers-toggle') && html.includes('aria-controls="mer-3d-layers-panel"') && html.includes('>圖層</button>'));
+  assert.ok(html.includes('data-mer-3d-layers-toggle') && html.includes('aria-controls="mer-3d-layers-panel"') && html.includes('>圖層</span></button>'));
   assert.ok(html.includes('id="mer-3d-layers-panel"') && html.includes('data-mer-3d-layers-panel'));
   assert.ok(html.includes('data-mer-3d-skin-mode="opaque"') && html.includes('>不透明</button>'));
   assert.ok(html.includes('data-mer-3d-skin-mode="translucent"') && html.includes('>半透明</button>'));
@@ -74,7 +74,7 @@ test('meridian.html 包含圖層按鈕、體表／骨骼／臟腑控制、固定
   assert.ok(html.includes('解剖圖層固定於自然站姿'));
   assert.ok(html.includes('href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html"'));
   assert.ok(html.includes('target="_blank" rel="noopener noreferrer">BodyParts3D, © The Database Center for Life Science (CC BY 4.0)</a>'));
-  assert.match(read('meridian-sw.js'), /meridian-v108-/);
+  assert.match(read('meridian-sw.js'), /meridian-v109-/);
 });
 
 test('meridian-sw.js 將解剖 GLB 模型納入 MODEL_CACHE 按需快取', () => {
