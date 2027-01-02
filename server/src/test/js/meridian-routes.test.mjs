@@ -151,7 +151,7 @@ test('meridian-3d.js 自動從經絡 paths 註冊導引點並升級快取至 mer
   assert.match(js, /guideSeen/);
   assert.ok(!js.includes("'PCW1', 'PCW2', 'HTW1'"), '不應再寫死 5 個導引點陣列');
   const sw = readFileSync(join(publicRoot, 'meridian-sw.js'), 'utf8');
-  assert.match(sw, /meridian-v108-/);
+  assert.match(sw, /meridian-v109-/);
 });
 
 test('LU6 孔最左右兩側皆位於 LU5–LU9 連線附近，且在 LU5 與 LU7 之間', () => {
