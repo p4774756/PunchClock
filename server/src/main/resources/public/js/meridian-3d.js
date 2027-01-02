@@ -993,6 +993,22 @@ export function createMeridian3DViewer(opts) {
       ].join('\n');
       shader.vertexShader = shader.vertexShader.replace('#include <skinning_vertex>',
         THREE.ShaderChunk.skinning_vertex + '\n' + skinNormal);
+      // 抬手時腋下線性蒙皮會內縮；只在該區域稍微提前布料深度，維持外形不變。
+      shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>',
+        THREE.ShaderChunk.project_vertex + '\n' + [
+        '#ifdef USE_SKINNING',
+        'vec3 clothArmPos = position;',
+        'float clothArmMask = smoothstep(0.085, 0.11, abs(clothArmPos.x))',
+        '  * (1.0 - smoothstep(0.23, 0.27, abs(clothArmPos.x)))',
+        '  * smoothstep(1.16, 1.21, clothArmPos.y)',
+        '  * (1.0 - smoothstep(1.32, 1.36, clothArmPos.y));',
+        'vec4 clothDepthPos = mvPosition;',
+        'clothDepthPos.z = min(clothDepthPos.z + clothArmMask * 0.008, -0.041);',
+        'vec4 clothDepthClip = projectionMatrix * clothDepthPos;',
+        'gl_Position.z = clothDepthClip.z / max(clothDepthClip.w, 0.00001) * gl_Position.w;',
+        '#endif',
+        ''
+        ].join('\n'));
     };
     mat.customProgramCacheKey = () => 'occupation-cloth-' + offset;
   }
