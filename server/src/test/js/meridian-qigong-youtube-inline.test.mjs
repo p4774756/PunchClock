@@ -11,7 +11,7 @@ const read = (p) => readFileSync(join(publicRoot, p), 'utf8');
 
 const YT = {
   yijinjing: { id: '3AGco6h3FtM', title: '易筋經' },
-  taiji: { id: 'CVEPvol6wZA', title: '八式太極拳' },
+  wuqinxi: { id: 'wm8SreLMYA8', title: '五禽戲' },
 };
 
 // ── 極簡 DOM：只實作 bindQigongYoutube 用到的 API，讓 node:test 不必依賴瀏覽器 ──
@@ -106,7 +106,7 @@ test('養生功法：示範影片改為按鈕，初始沒有 iframe，展開後�
   assert.match(css, /\.mer-qg-yt-frame \{[^}]*aspect-ratio: 16 \/ 9/);
   assert.match(css, /button\.mer-qg-yt/);
   assert.match(read('js/meridian-pwa.js'), /if \(qgYt\) qgYt\.collapseAll\(\);/);
-  assert.match(read('meridian-sw.js'), /meridian-v105-/);
+  assert.match(read('meridian-sw.js'), /meridian-v106-/);
   assert.match(read('meridian-sw.js'), /MODEL_CACHE = 'meridian-model-v19'/);
   assert.doesNotMatch(html, /打卡/);
 });
