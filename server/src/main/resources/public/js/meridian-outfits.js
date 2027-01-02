@@ -118,6 +118,17 @@ export function occupationColorHex(outfitId, colorId) {
 
 // ── 身體表面索引：依高度分層並標記軀幹／手臂／腿部，讓衣片精準貼合並沿用骨架權重 ──
 
+const bodyAnalyzerCache = new WeakMap();
+function getBodyAnalyzer(body) {
+  const attrs = body.geometry.attributes;
+  const hit = bodyAnalyzerCache.get(body);
+  if (hit && hit.geometry === body.geometry && hit.position === attrs.position
+      && hit.version === attrs.position.version && hit.skeleton === body.skeleton) return hit.an;
+  const an = createBodyAnalyzer(body);
+  bodyAnalyzerCache.set(body, { geometry: body.geometry, position: attrs.position, version: attrs.position.version, skeleton: body.skeleton, an });
+  return an;
+}
+
 function createBodyAnalyzer(body) {
   const geom = body.geometry;
   const pos = geom.attributes.position;
@@ -170,23 +181,116 @@ function createBodyAnalyzer(body) {
     }
   }
 
+  // 依身體部位建立三維格網，避免每次替衣服取權重時掃描整段身體頂點。
+  const WEIGHT_CELL = 0.03;
+  const weightGrids = new Map();
+  const wx = new Float64Array(n), wy = new Float64Array(n), wz = new Float64Array(n);
+  const visitOrder = new Int32Array(n);
+  {
+    let order = 0;
+    for (let i = 0; i < n; i++) {
+      wx[i] = pos.getX(i); wy[i] = pos.getY(i); wz[i] = pos.getZ(i);
+    }
+    for (const list of bins) for (const i of list) visitOrder[i] = order++;
+  }
+  const weightGridKey = (x, y, z) => ((x + 1024) * 2048 + (y + 1024)) * 2048 + (z + 1024);
+  const weightRegionMatch = (i, region) => {
+    if (region === 'torso') return armW[i] < 0.35;
+    if (region === 'armL') return armW[i] > 0.35 && wx[i] > 0;
+    if (region === 'armR') return armW[i] > 0.35 && wx[i] < 0;
+    if (region === 'legL') return legLW[i] > 0.35 && wx[i] > -0.01;
+    if (region === 'legR') return legRW[i] > 0.35 && wx[i] < 0.01;
+    return true;
+  };
+  let weightGridValid = true;
+  for (let i = 0; i < n; i++) {
+    if (!(Math.abs(wx[i]) < 20 && Math.abs(wy[i]) < 20 && Math.abs(wz[i]) < 20)) { weightGridValid = false; break; }
+  }
+  function getWeightGrid(region) {
+    const key = region === 'torso' || region === 'armL' || region === 'armR' || region === 'legL' || region === 'legR' ? region : 'all';
+    let grid = weightGrids.get(key);
+    if (grid) return grid;
+    grid = { cells: new Map(), min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+    for (let i = 0; i < n; i++) {
+      if (!weightRegionMatch(i, key)) continue;
+      const c = [Math.floor(wx[i] / WEIGHT_CELL), Math.floor(wy[i] / WEIGHT_CELL), Math.floor(wz[i] / WEIGHT_CELL)];
+      for (let a = 0; a < 3; a++) {
+        if (c[a] < grid.min[a]) grid.min[a] = c[a];
+        if (c[a] > grid.max[a]) grid.max[a] = c[a];
+      }
+      const k = weightGridKey(c[0], c[1], c[2]);
+      let list = grid.cells.get(k);
+      if (!list) { list = []; grid.cells.set(k, list); }
+      list.push(i);
+    }
+    weightGrids.set(key, grid);
+    return grid;
+  }
+
   function nearestWeights(x, y, z, region) {
     let bestI = -1, bestD2 = Infinity;
-    const match = (i) => {
-      if (region === 'torso') return armW[i] < 0.35;
-      if (region === 'armL') return armW[i] > 0.35 && pos.getX(i) > 0;
-      if (region === 'armR') return armW[i] > 0.35 && pos.getX(i) < 0;
-      if (region === 'legL') return legLW[i] > 0.35 && pos.getX(i) > -0.01;
-      if (region === 'legR') return legRW[i] > 0.35 && pos.getX(i) < 0.01;
-      return true;
-    };
+    const spatial = weightGridValid && Math.abs(x) < 20 && Math.abs(y) < 20 && Math.abs(z) < 20;
     for (const halfH of [0.04, 0.10, 0.22]) {
-      iterBand(y, halfH, (i) => {
-        if (!match(i)) return;
-        const dx = pos.getX(i) - x, dy = pos.getY(i) - y, dz = pos.getZ(i) - z;
-        const d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 < bestD2) { bestD2 = d2; bestI = i; }
-      });
+      if (!spatial) {
+        iterBand(y, halfH, (i) => {
+          if (!weightRegionMatch(i, region)) return;
+          const dx = wx[i] - x, dy = wy[i] - y, dz = wz[i] - z;
+          const d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 < bestD2) { bestD2 = d2; bestI = i; }
+        });
+      } else {
+        const grid = getWeightGrid(region);
+        const cells = grid.cells;
+        const C = WEIGHT_CELL;
+        const cx = Math.floor(x / C), cy = Math.floor(y / C), cz = Math.floor(z / C);
+        let maxRadius = 0;
+        if (grid.min[0] !== Infinity) {
+          maxRadius = Math.max(
+            Math.abs(grid.min[0] - cx), Math.abs(grid.max[0] - cx),
+            Math.abs(grid.min[1] - cy), Math.abs(grid.max[1] - cy),
+            Math.abs(grid.min[2] - cz), Math.abs(grid.max[2] - cz));
+        }
+        for (let radius = 0; radius <= maxRadius; radius++) {
+          if (bestI >= 0 && radius > 0) {
+            const bound = Math.min(
+              x - (cx - radius + 1) * C, (cx + radius) * C - x,
+              y - (cy - radius + 1) * C, (cy + radius) * C - y,
+              z - (cz - radius + 1) * C, (cz + radius) * C - z);
+            if (bound > 0 && bound * bound > bestD2) break;
+          }
+          const x0 = Math.max(cx - radius, grid.min[0]), x1 = Math.min(cx + radius, grid.max[0]);
+          const y0 = Math.max(cy - radius, grid.min[1]), y1 = Math.min(cy + radius, grid.max[1]);
+          const z0 = Math.max(cz - radius, grid.min[2]), z1 = Math.min(cz + radius, grid.max[2]);
+          for (let iy = y0; iy <= y1; iy++) {
+            const gy = y < iy * C ? iy * C - y : (y > (iy + 1) * C ? y - (iy + 1) * C : 0);
+            if (gy > halfH || gy * gy > bestD2) continue;
+            for (let ix = x0; ix <= x1; ix++) {
+              const gx = x < ix * C ? ix * C - x : (x > (ix + 1) * C ? x - (ix + 1) * C : 0);
+              if (gx * gx + gy * gy > bestD2) continue;
+              const edge = Math.abs(ix - cx) === radius || Math.abs(iy - cy) === radius;
+              for (let side = 0; side < (edge ? 1 : 2); side++) {
+                const start = edge ? z0 : cz + (side === 0 ? -radius : radius);
+                const end = edge ? z1 : start;
+                for (let iz = start; iz <= end; iz++) {
+                  if (iz < z0 || iz > z1) continue;
+                  const list = cells.get(weightGridKey(ix, iy, iz));
+                  if (!list) continue;
+                  for (let k = 0; k < list.length; k++) {
+                    const i = list[k];
+                    const dy = wy[i] - y;
+                    if (Math.abs(dy) > halfH) continue;
+                    const dx = wx[i] - x, dz = wz[i] - z;
+                    const d2 = dx * dx + dy * dy + dz * dz;
+                    if (d2 < bestD2 || (d2 === bestD2 && bestI >= 0 && visitOrder[i] < visitOrder[bestI])) {
+                      bestD2 = d2; bestI = i;
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
       if (bestI >= 0) break;
     }
     if (bestI < 0) return { idx: [boneIndex('pelvis'), 0, 0, 0], w: [1, 0, 0, 0] };
@@ -1185,7 +1289,7 @@ export function buildOccupationPieces(body, outfitId, opts = {}) {
   if (!body || !body.geometry || !body.skeleton) return [];
   const id = normalizeOccupation(outfitId);
   const withGlb = !!opts.withGlb;
-  const an = createBodyAnalyzer(body);
+  const an = getBodyAnalyzer(body);
   const pieces = [];
   const shoulderYoke = (offset = 0.012, scoop = false) => buildFittedShell(body, an, {
     top: 1.394, hem: 1.29, offset, arms: true, cuff: 1.275, scoop,

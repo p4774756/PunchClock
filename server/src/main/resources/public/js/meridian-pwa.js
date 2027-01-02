@@ -2239,6 +2239,7 @@ function mount(doc, win) {
     viewer3dPromise = import('./meridian-3d.js').then((mod) => {
       viewer3d = mod.createMeridian3DViewer({
         container: host3d,
+        initialOutfit: activeOutfit3d,
         onProgress: (msg, info) => {
           if (status3d) status3d.textContent = msg;
           if (!info || !progress3d) return;

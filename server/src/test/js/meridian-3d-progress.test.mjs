@@ -50,10 +50,13 @@ test('3D 載入遮罩：進度條、百分比、容量與各載入階段', () =>
 
   const js = read('js/meridian-3d.js');
   const order = ["stage: 'parse', percent: 87", "stage: 'build', percent: 92", "stage: 'render', percent: 97", "stage: 'done', percent: 100"].map((s) => js.indexOf(s));
-  assert.ok(order.every((i) => i >= 0));
-  assert.deepEqual([...order].sort((x, y) => x - y), order);
+  assert.match(js, /const percent = \[92, 93, 94, 95\]\[completed\]/);
+  assert.match(js, /stage: completed === 0 \? 'build' : 'build-step', percent/);
+  const build = js.indexOf("if (!await buildStep(");
+  const actual = [order[0], build, order[2], order[3]];
+  assert.ok(actual.every((i) => i >= 0));
+  assert.deepEqual([...actual].sort((x, y) => x - y), actual);
   assert.ok(order[3] < js.indexOf('onReady({ pointCount'));
-
   const pwa = read('js/meridian-pwa.js');
   assert.match(pwa, /onProgress: \(msg, info\) =>/);
   assert.match(pwa, /progress3d\.setAttribute\('aria-valuenow'/);
