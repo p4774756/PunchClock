@@ -549,12 +549,12 @@ export function isRulesHash(hash) {
   return parseHash(hash) === 'rules';
 }
 
-/** 養生功法分頁：易筋經、八式太極拳由上往下接在同一頁長捲動；網址 #/qigong 開頁首，#/qigong/<功法>、#/yijinjing、#/taiji 開養生功法並捲到該套功法。 */
-export const QIGONG_TABS = ['yijinjing', 'taiji'];
-export const QIGONG_LABEL = { yijinjing: '易筋經', taiji: '八式太極拳' };
-const QIGONG_HASH = /^(?:qigong(?:\/(yijinjing|taiji))?|(yijinjing|taiji))\/?$/i;
+/** 養生功法分頁：易筋經、五禽戲由上往下接在同一頁長捲動；網址 #/qigong 開頁首，#/qigong/<功法>、#/yijinjing、#/wuqinxi 開養生功法並捲到該套功法。已移除的八式太極拳舊網址 #/taiji、#/qigong/taiji 回到養生功法頁首。 */
+export const QIGONG_TABS = ['yijinjing', 'wuqinxi'];
+export const QIGONG_LABEL = { yijinjing: '易筋經', wuqinxi: '五禽戲' };
+const QIGONG_HASH = /^(?:qigong(?:\/(yijinjing|wuqinxi))?|(yijinjing|wuqinxi))\/?$/i;
 // 已移除功法的舊網址，以及不存在的養生功法子網址：統一開養生功法頁首
-const QIGONG_LEGACY_HASH = /^(?:qigong\/.+|(?:baduanjin|liuzijue|wuqinxi|zuoshi|seated-baduanjin|shierduanjin|mawangdui)(?:\/.*)?)$/i;
+const QIGONG_LEGACY_HASH = /^(?:qigong\/.+|(?:baduanjin|liuzijue|taiji|zuoshi|seated-baduanjin|shierduanjin|mawangdui)(?:\/.*)?)$/i;
 
 export function isLegacyQigongHash(hash) {
   const h = parseHash(hash);
@@ -572,7 +572,7 @@ export function qigongTabFromHash(hash) {
 /** 養生功法示範影片：點按鈕才在原地載入 youtube-nocookie 內嵌播放器，收合時把 iframe 從 DOM 移除以停止播放。 */
 export const QIGONG_YT_VIDEOS = {
   yijinjing: { id: '3AGco6h3FtM', title: '易筋經完整動作示範影片', url: 'https://youtu.be/3AGco6h3FtM' },
-  taiji: { id: 'CVEPvol6wZA', title: '八式太極拳完整動作示範影片', url: 'https://youtu.be/CVEPvol6wZA' },
+  wuqinxi: { id: 'wm8SreLMYA8', title: '五禽戲完整動作示範影片', url: 'https://youtu.be/wm8SreLMYA8' },
 };
 export const QIGONG_YT_LABEL_OPEN = '▶ YouTube 示範影片（完整版）';
 export const QIGONG_YT_LABEL_CLOSE = '▼ 收合示範影片';
@@ -2435,7 +2435,7 @@ function mount(doc, win) {
     win.location.hash = '#/3d/m/' + encodeURIComponent(id);
   }
 
-  /* ── 養生功法分頁：易筋經 → 八式太極拳，同一頁由上往下長捲動 ── */
+  /* ── 養生功法分頁：易筋經 → 五禽戲，同一頁由上往下長捲動 ── */
   let qgShown = false;
   let qgTop = 0;
   let qgLastHash = null;
@@ -2481,9 +2481,9 @@ function mount(doc, win) {
     showQigongTab(tab, reenter);
   }
 
-  /** 易筋經一覽／八式太極拳一覽往下跳：捲到該勢／該式的說明卡片。 */
+  /** 易筋經一覽／五禽戲一覽往下跳：捲到該勢／該式的說明卡片。 */
   function jumpToQigongForm(ref) {
-    const m = /^(yjj|tj):([0-9]{1,2})$/.exec(String(ref || ''));
+    const m = /^(yjj|wq):([0-9]{1,2})$/.exec(String(ref || ''));
     if (!m || !bScroll) return;
     scrollQigongTo(bScroll.querySelector('[data-' + m[1] + '-form="' + m[2] + '"]'));
   }

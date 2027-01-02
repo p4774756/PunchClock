@@ -15,7 +15,7 @@ test('視角、圖層、姿勢、服裝面板在桌面開在右側按鍵旁，�
   assert.match(css, /\.mer-3d-stage:has\(\[data-mer-3d-outfit-panel\]:not\(\[hidden\]\)\) \.mer-3d-card/);
   const pwa = read('js/meridian-pwa.js');
   assert.match(pwa, /viewer3d\.setPosePanelInset\(0\);/);
-  assert.match(read('meridian-sw.js'), /meridian-v105-/);
+  assert.match(read('meridian-sw.js'), /meridian-v106-/);
 });
 
 test('服裝面板桌面不使用內層捲軸', () => {
