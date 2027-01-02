@@ -320,13 +320,18 @@ function createSubtleSkinTintCanvas(srcImage) {
   ctx.drawImage(srcImage, 0, 0, w, h);
   const id = ctx.getImageData(0, 0, w, h);
   const d = id.data;
+  // 256 色查找表，結果與逐像素計算相同。
+  const tables = [1.015, 0.992, 0.968].map((factor) => {
+    const t = new Uint8Array(256);
+    for (let v = 0; v < 256; v++) t[v] = Math.round(Math.min(1, (v / 255) * factor) * 255);
+    return t;
+  });
+  const [tr, tg, tb] = tables;
   for (let i = 0; i < d.length; i += 4) {
-    let r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255;
     // 輕微暖蜜桃／象牙白棚拍色調，不洗掉高光
-    r = Math.min(1, r * 1.015);
-    g = Math.min(1, g * 0.992);
-    b = Math.min(1, b * 0.968);
-    d[i] = Math.round(r * 255); d[i + 1] = Math.round(g * 255); d[i + 2] = Math.round(b * 255);
+    d[i] = tr[d[i]];
+    d[i + 1] = tg[d[i + 1]];
+    d[i + 2] = tb[d[i + 2]];
   }
   ctx.putImageData(id, 0, 0);
   const tex = new THREE.CanvasTexture(c);
@@ -655,10 +660,12 @@ export function createMeridian3DViewer(opts) {
     onOpacityChange,
     onOutfitChange,
     onPoseChange,
+    initialOutfit,
   } = opts;
 
   let disposed = false;
   let ready = false;
+  let deferInitialRender = false;
   let loadingPromise = null;
   let rafId = 0;
 
@@ -700,7 +707,7 @@ export function createMeridian3DViewer(opts) {
   let activeRegionCodes = null;
   let activeCode = null;
   let coverupOpacity = 1.0;
-  let activeOutfit = DEFAULT_OUTFIT;
+  let activeOutfit = initialOutfit ? normalizeOccupation(initialOutfit) : DEFAULT_OUTFIT;
   let coverupColor = DEFAULT_COVERUP_COLOR;
   let underwearColor = DEFAULT_UNDERWEAR_COLOR;
   let underwearFabric = DEFAULT_UNDERWEAR_FABRIC;
@@ -848,7 +855,7 @@ export function createMeridian3DViewer(opts) {
   }
 
   function renderOnce() {
-    if (!renderer || !scene || !camera || disposed) return;
+    if (!renderer || !scene || !camera || disposed || deferInitialRender) return;
     if (selectRing && selectRing.visible) {
       selectRing.lookAt(camera.position);
     }
@@ -901,7 +908,9 @@ export function createMeridian3DViewer(opts) {
   }
 
   const occupationMeshes = [];
-  let occupationsBuilt = false;
+  let displayedOutfit = activeOutfit;
+  const builtOccupations = new Set();
+  const occupationLoadPromises = new Map();
 
   function outfitOpacityLocked() {
     return !!occupationOf(activeOutfit).opaque;
@@ -915,9 +924,11 @@ export function createMeridian3DViewer(opts) {
     const op = effectiveCoverupOpacity();
     const show = !anatomyActive && op > 0.005;
     for (const cm of coverupMeshes) cm.visible = false;
+    // 切換服裝時，新服裝尚未準備好就先保留上一套。
+    if (builtOccupations.has(activeOutfit)) displayedOutfit = activeOutfit;
     for (const cm of occupationMeshes) {
       const oId = cm.userData && cm.userData.outfitId;
-      cm.visible = show && oId === activeOutfit;
+      cm.visible = show && oId === displayedOutfit;
       cm.material.transparent = op < 0.995;
       cm.material.opacity = op;
       // 不透明外罩寫入深度並標記模板緩衝區，遮住衣服底下的經絡線與穴位。
@@ -1305,69 +1316,52 @@ export function createMeridian3DViewer(opts) {
 
   function loadOccupationGlb(outfitId) {
     const id = normalizeOccupation(outfitId);
-    if (occupationGlbApplied.has(id)) return;
-    const cfg = OCCUPATION_GLB_CONFIG[id];
-    if (!cfg || !cfg.length) { occupationGlbApplied.add(id); return; }
+    if (builtOccupations.has(id)) return Promise.resolve();
+    if (occupationLoadPromises.has(id)) return occupationLoadPromises.get(id);
     const body = bodyMeshes[0];
-    if (!body || !body.isSkinnedMesh || !body.skeleton) return;
-    occupationGlbApplied.add(id);
-    Promise.all(cfg.map((entry) => loadGlbPieces(entry.url).then((list) =>
-      list.map((p) => entry.roleOverride ? { ...p, role: entry.roleOverride } : p)
-    ))).then((groups) => {
-      const glbPieces = groups.flat();
-      if (!glbPieces.length) return;
-      // 移除該職業原本的純程序式退路衣片，改掛 CC0 3D 服裝 + 互補配件
-      for (let i = occupationMeshes.length - 1; i >= 0; i--) {
-        const m = occupationMeshes[i];
-        if (m.userData && m.userData.outfitId === id) {
-          if (m.parent) m.parent.remove(m);
-          if (m.material) m.material.dispose();
-          occupationMeshes.splice(i, 1);
-        }
-      }
-      addOccupationPieceMeshes(body, id, glbPieces, 'glb');
-      const overlays = buildOccupationPieces(body, id, { withGlb: true });
-      addOccupationPieceMeshes(body, id, overlays, 'overlay');
+    if (!body || !body.isSkinnedMesh || !body.skeleton) return Promise.resolve();
+    const cfg = OCCUPATION_GLB_CONFIG[id] || [];
+    const finish = () => {
+      builtOccupations.add(id);
+      occupationGlbApplied.add(id);
       syncCoverupVisibility();
       applyOccupationColors();
       renderOnce();
+    };
+    if (!cfg.length) {
+      addOccupationPieceMeshes(body, id, buildOccupationPieces(body, id), 'proc');
+      finish();
+      return Promise.resolve();
+    }
+    const promise = Promise.all(cfg.map((entry) => loadGlbPieces(entry.url).then((list) =>
+      list.map((p) => entry.roleOverride ? { ...p, role: entry.roleOverride } : p)
+    ))).then((groups) => {
+      occupationLoadPromises.delete(id);
+      if (disposed || id !== activeOutfit) return;
+      const glbPieces = groups.flat();
+      if (glbPieces.length) {
+        addOccupationPieceMeshes(body, id, glbPieces, 'glb');
+        const overlays = buildOccupationPieces(body, id, { withGlb: true });
+        addOccupationPieceMeshes(body, id, overlays, 'overlay');
+      } else {
+        // 只在服裝檔無法載入時，為目前選擇的服裝建立程序式替代衣片。
+        addOccupationPieceMeshes(body, id, buildOccupationPieces(body, id), 'proc');
+      }
+      finish();
     });
+    occupationLoadPromises.set(id, promise);
+    return promise;
   }
 
   function ensureOccupationMeshes() {
-    if (occupationsBuilt) return;
-    const body = bodyMeshes[0];
-    if (!body || !body.isSkinnedMesh || !body.skeleton) return;
-    occupationsBuilt = true;
-    for (const def of OCCUPATION_OUTFITS) {
-      const pieces = buildOccupationPieces(body, def.id);
-      for (const piece of pieces) {
-        const layer = piece.layer == null ? 1 : piece.layer;
-        const passes = piece.hasBack === false ? [false] : [true, false];
-        for (const isBack of passes) {
-          const mesh = new THREE.SkinnedMesh(piece.geometry, occupationMaterial(piece.role, piece.fabric, isBack));
-          mesh.name = 'occupation_' + def.id + '_' + piece.role + (isBack ? '_in' : '');
-          mesh.frustumCulled = false;
-          // 內襯（BackSide）先畫於 renderOrder 1..2，正面外殼畫於 3..5，經絡線與穴位點在 8..19 保持最上層
-          mesh.renderOrder = isBack ? (1 + Math.min(layer, 1)) : (3 + layer);
-          mesh.userData = { outfitId: def.id, role: piece.role, isBack };
-          repairOccupationSkinWeights(piece.geometry, body.skeleton);
-          mesh.bind(body.skeleton, body.bindMatrix);
-          mesh.position.copy(body.position);
-          mesh.quaternion.copy(body.quaternion);
-          mesh.scale.copy(body.scale);
-          (body.parent || model).add(mesh);
-          occupationMeshes.push(mesh);
-        }
-      }
-    }
-    loadOccupationGlb(activeOutfit);
+    return loadOccupationGlb(activeOutfit);
   }
 
   function applyOccupationColors() {
     const hex = occupationColorHex(activeOutfit, coverupColor);
     const base = new THREE.Color(hex);
     for (const cm of occupationMeshes) {
+      if (displayedOutfit !== activeOutfit && cm.userData && cm.userData.outfitId === displayedOutfit) continue;
       const role = cm.userData && cm.userData.role;
       const isBack = !!(cm.userData && cm.userData.isBack);
       const col = cm.material.color;
@@ -3074,6 +3068,8 @@ export function createMeridian3DViewer(opts) {
       skinBindData = await refreshIncompleteSkinBindings(coordsData, skinBindData);
 
       if (typeof onProgress === 'function') onProgress('下載模型…', { stage: 'download', percent: 5, loaded: 0, total: MODEL_FILE_BYTES });
+      // 只預先下載目前選擇的服裝，與人體模型平行下載。
+      for (const entry of OCCUPATION_GLB_CONFIG[activeOutfit] || []) loadGlbPieces(entry.url);
       const loader = new GLTFLoader();
       let parsing = false;
       const originalParse = loader.parse.bind(loader);
@@ -3102,33 +3098,58 @@ export function createMeridian3DViewer(opts) {
       });
 
       if (disposed) return;
-      report('建立穴位與經絡資料…', { stage: 'build', percent: 92, loaded: MODEL_FILE_BYTES, total: MODEL_FILE_BYTES });
-      await yieldToPaint();
-      if (disposed) return;
+      const buildSteps = 4;
+      const buildStep = async (name, completed) => {
+        const percent = [92, 93, 94, 95][completed];
+        report('建立 3D 模型（' + (completed + 1) + '/' + buildSteps + '）：' + name + '…', {
+          stage: completed === 0 ? 'build' : 'build-step', percent, loaded: MODEL_FILE_BYTES, total: MODEL_FILE_BYTES,
+          step: completed + 1, steps: buildSteps,
+        });
+        await yieldToPaint();
+        return !disposed;
+      };
+      deferInitialRender = true;
+      if (!await buildStep('設定人體材質與骨架', 0)) return;
       model = gltf.scene;
       scene.add(model);
       scene.add(anatomyGroup);
       applyV16Materials(model);
       captureRestSkeleton(model);
-      ensureOccupationMeshes();
+
+      if (!await buildStep('設定內衣褲與髮型', 1)) return;
       applyCoverupOpacity(coverupOpacity);
       applyCoverupColor(coverupColor);
       applyUnderwearStyle();
       applyUnderwearVisibility();
       setHairVisible(hairVisible);
+
+      if (!await buildStep('綁定穴位與經絡', 2)) return;
       buildMarkers();
       updateAcupointPositions();
       if (!isPoseNeutral()) applySkeletonPose(poseState);
+
+      if (!await buildStep('準備目前選擇的服裝', 3)) return;
+      applyCoverupColor(coverupColor);
+      while (!disposed && !builtOccupations.has(activeOutfit)) {
+        const body = bodyMeshes[0];
+        if (!body || !body.isSkinnedMesh || !body.skeleton) break;
+        await ensureOccupationMeshes();
+      }
+      if (disposed) return;
+
       report('繪製 3D 畫面…', { stage: 'render', percent: 97, loaded: MODEL_FILE_BYTES, total: MODEL_FILE_BYTES });
-      resize();
+      await yieldToPaint();
+      if (disposed) return;
+      deferInitialRender = false;
       applyCamera();
-      renderOnce();
+      resize();
 
       ready = true;
       report('載入完成', { stage: 'done', percent: 100, loaded: MODEL_FILE_BYTES, total: MODEL_FILE_BYTES });
       scheduleBodyAccel();
       if (typeof onReady === 'function') onReady({ pointCount: coordsData.pointCount || markers.length });
     })().catch((err) => {
+      deferInitialRender = false;
       loadingPromise = null;
       if (typeof onError === 'function') onError(err);
       throw err;
