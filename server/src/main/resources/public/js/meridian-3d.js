@@ -1018,6 +1018,270 @@ export function createMeridian3DViewer(opts) {
     return occupationGlbCache.get(url);
   }
 
+
+  function boneKind(name) {
+    const n = name || '';
+    if (/^(upperarm|lowerarm|hand|index|middle|pinky|ring|thumb)/i.test(n)) return 'arm';
+    if (/^clavicle/i.test(n)) return 'clav';
+    if (/^(thigh|calf|foot|ball)/i.test(n)) return 'leg';
+    return 'torso';
+  }
+
+  function repairOccupationSkinWeights(geometry, skeleton) {
+    if (!geometry || !skeleton || geometry.userData.skinRepaired) return;
+    const si = geometry.attributes.skinIndex;
+    const sw = geometry.attributes.skinWeight;
+    const pos = geometry.attributes.position;
+    if (!si || !sw || !pos) return;
+    geometry.userData.skinRepaired = true;
+    const bones = skeleton.bones;
+    const kinds = bones.map((b) => boneKind(b.name));
+    const n = pos.count;
+    const armW = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k < 4; k++) {
+        if (kinds[si.getComponent(i, k)] === 'arm') armW[i] += sw.getComponent(i, k);
+      }
+    }
+
+    const keyOf = (i) => Math.round(pos.getX(i) * 100000) + ',' + Math.round(pos.getY(i) * 100000) + ',' + Math.round(pos.getZ(i) * 100000);
+    const parent = new Int32Array(n);
+    for (let i = 0; i < n; i++) parent[i] = i;
+    const find = (a) => { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; };
+    const unite = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent[rb] = ra; };
+    const weld = new Map();
+    for (let i = 0; i < n; i++) {
+      const key = keyOf(i);
+      if (weld.has(key)) unite(weld.get(key), i);
+      else weld.set(key, i);
+    }
+    const index = geometry.index;
+    const triCount = index ? index.count / 3 : n / 3;
+    const vid = (t, c) => index ? index.getX(t * 3 + c) : t * 3 + c;
+    for (let t = 0; t < triCount; t++) {
+      const a = vid(t, 0), b = vid(t, 1), c = vid(t, 2);
+      unite(a, b); unite(b, c);
+    }
+    const comps = new Map();
+    for (let i = 0; i < n; i++) {
+      const r = find(i);
+      if (!comps.has(r)) comps.set(r, []);
+      comps.get(r).push(i);
+    }
+
+    const nbr = Array.from({ length: n }, () => []);
+    const addEdge = (a, b) => {
+      if (a === b) return;
+      nbr[a].push(b);
+      nbr[b].push(a);
+    };
+    const groups = new Map();
+    for (let i = 0; i < n; i++) {
+      const key = keyOf(i);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(i);
+    }
+    for (const g of groups.values()) {
+      for (let a = 0; a < g.length; a++) for (let b = a + 1; b < g.length; b++) addEdge(g[a], g[b]);
+    }
+    for (let t = 0; t < triCount; t++) {
+      const a = vid(t, 0), b = vid(t, 1), c = vid(t, 2);
+      addEdge(a, b); addEdge(b, c); addEdge(c, a);
+    }
+    for (const g of groups.values()) {
+      if (g.length < 2) continue;
+      const union = new Set();
+      for (const a of g) for (const b of nbr[a]) union.add(b);
+      for (const a of g) {
+        const have = new Set(nbr[a]);
+        for (const b of union) if (b !== a && !have.has(b)) nbr[a].push(b);
+      }
+    }
+
+    const idxOf = (name) => Math.max(0, bones.findIndex((b) => b.name === name));
+    const spine = idxOf('spine_02');
+    const pelvis = idxOf('pelvis');
+    const upper = { l: idxOf('upperarm_l'), r: idxOf('upperarm_r') };
+
+    const writeWeights = (i, pairs) => {
+      let sum = 0;
+      for (const p of pairs) sum += p[1];
+      if (sum <= 1e-6) return;
+      for (let k = 0; k < 4; k++) {
+        const p = pairs[k];
+        si.setComponent(i, k, p ? p[0] : 0);
+        sw.setComponent(i, k, p ? p[1] / sum : 0);
+      }
+    };
+    const collect = (i, allowed, fallback) => {
+      const pairs = [];
+      for (let k = 0; k < 4; k++) {
+        const j = si.getComponent(i, k);
+        const w = sw.getComponent(i, k);
+        if (w > 1e-4 && allowed(kinds[j], bones[j] ? bones[j].name : '')) pairs.push([j, w]);
+      }
+      if (!pairs.length) pairs.push(fallback(i));
+      pairs.sort((a, b) => b[1] - a[1]);
+      return pairs;
+    };
+
+    const dist = (a, b) => Math.hypot(pos.getX(a) - pos.getX(b), pos.getY(a) - pos.getY(b), pos.getZ(a) - pos.getZ(b));
+    const dijkstra = (seeds, members) => {
+      const d = new Float64Array(n);
+      d.fill(Infinity);
+      const heap = [];
+      const push = (item) => {
+        heap.push(item);
+        let i = heap.length - 1;
+        while (i > 0) {
+          const p = (i - 1) >> 1;
+          if (heap[p][0] <= heap[i][0]) break;
+          const tmp = heap[p]; heap[p] = heap[i]; heap[i] = tmp;
+          i = p;
+        }
+      };
+      const pop = () => {
+        const top = heap[0];
+        const last = heap.pop();
+        if (heap.length) {
+          heap[0] = last;
+          let i = 0;
+          while (true) {
+            let s = i;
+            const l = i * 2 + 1, r = l + 1;
+            if (l < heap.length && heap[l][0] < heap[s][0]) s = l;
+            if (r < heap.length && heap[r][0] < heap[s][0]) s = r;
+            if (s === i) break;
+            const tmp = heap[s]; heap[s] = heap[i]; heap[i] = tmp;
+            i = s;
+          }
+        }
+        return top;
+      };
+      for (const s of seeds) { d[s] = 0; push([0, s]); }
+      while (heap.length) {
+        const cur = pop();
+        const du = cur[0], u = cur[1];
+        if (du > d[u]) continue;
+        for (const v of nbr[u]) {
+          if (!members[v]) continue;
+          const nd = du + dist(u, v);
+          if (nd < d[v]) { d[v] = nd; push([nd, v]); }
+        }
+      }
+      return d;
+    };
+
+    const influence = new Float32Array(n);
+    const rewrite = new Uint8Array(n);
+    let changed = false;
+    for (const verts of comps.values()) {
+      let minX = Infinity, maxX = -Infinity, armSum = 0;
+      for (const i of verts) {
+        minX = Math.min(minX, pos.getX(i));
+        maxX = Math.max(maxX, pos.getX(i));
+        armSum += armW[i];
+      }
+      const oneSide = minX > 0.08 || maxX < -0.08;
+      if (oneSide && armSum / verts.length > 0.45) continue;
+      const members = new Uint8Array(n);
+      const sleeveSeeds = [];
+      const torsoSeeds = [];
+      for (const i of verts) {
+        members[i] = 1;
+        const x = pos.getX(i), y = pos.getY(i);
+        const ax = Math.abs(x);
+        if (ax > 0.18 && y > 1.10) sleeveSeeds.push(i);
+        if (ax < 0.07 || y < 0.95 || (ax > 0.10 && ax < 0.17 && y < 1.04)) torsoSeeds.push(i);
+      }
+      if (!sleeveSeeds.length) continue;
+      const ds = dijkstra(sleeveSeeds, members);
+      const dt = dijkstra(torsoSeeds, members);
+      const power = 1.6;
+      for (const i of verts) {
+        const a = ds[i], b = dt[i];
+        let t = 0;
+        if (!Number.isFinite(a) && !Number.isFinite(b)) t = 0;
+        else if (!Number.isFinite(b)) t = 1;
+        else if (!Number.isFinite(a)) t = 0;
+        else {
+          const ratio = b / (a + b + 1e-9);
+          const rp = Math.pow(ratio, power);
+          t = rp / (rp + Math.pow(1 - ratio, power));
+        }
+        influence[i] = t;
+        rewrite[i] = 1;
+        changed = true;
+      }
+    }
+    if (!changed) return;
+
+    // 袖管本身（含袖底、後側）要整段跟著手臂；只靠測地距離時，袖底會被判成軀幹而留在原地，
+    // 和已經抬起的袖面拉成一片。從外側袖子沿「原本就有手臂權重」的頂點擴張，
+    // 並擋住袖口以下的側縫，避免側縫被拉去手臂。
+    const sleeve = new Uint8Array(n);
+    for (const verts of comps.values()) {
+      let minX = Infinity, maxX = -Infinity, armSum = 0;
+      for (const i of verts) {
+        minX = Math.min(minX, pos.getX(i));
+        maxX = Math.max(maxX, pos.getX(i));
+        armSum += armW[i];
+      }
+      const oneSide = minX > 0.08 || maxX < -0.08;
+      if (oneSide && armSum / verts.length > 0.45) {
+        for (const i of verts) sleeve[i] = 1;
+        continue;
+      }
+      const members = new Uint8Array(n);
+      const stack = [];
+      for (const i of verts) {
+        members[i] = 1;
+        if (Math.abs(pos.getX(i)) > 0.17 && pos.getY(i) > 1.10) stack.push(i);
+      }
+      const seen = new Uint8Array(n);
+      while (stack.length) {
+        const u = stack.pop();
+        if (seen[u]) continue;
+        seen[u] = 1;
+        sleeve[u] = 1;
+        for (const v of nbr[u]) {
+          if (!members[v] || seen[v]) continue;
+          if (armW[v] < 0.35) continue;
+          if (pos.getY(v) < 1.116 && Math.abs(pos.getX(v)) < 0.165) continue;
+          stack.push(v);
+        }
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      if (sleeve[i] && rewrite[i]) influence[i] = 1;
+    }
+    for (let i = 0; i < n; i++) {
+      if (!rewrite[i] || sleeve[i]) continue;
+      let near = false;
+      for (const v of nbr[i]) if (sleeve[v]) { near = true; break; }
+      if (near) influence[i] = Math.max(influence[i], 0.38);
+    }
+    const armPairs = new Array(n);
+    const torsoPairs = new Array(n);
+    for (let i = 0; i < n; i++) {
+      if (!rewrite[i]) continue;
+      const side = pos.getX(i) >= 0 ? 'l' : 'r';
+      armPairs[i] = collect(i, (kind) => kind === 'arm' || kind === 'clav', () => [upper[side], 1]);
+      torsoPairs[i] = collect(i, (kind) => kind !== 'arm', () => [pos.getY(i) < 0.95 ? pelvis : spine, 1]);
+    }
+    for (let i = 0; i < n; i++) {
+      if (!rewrite[i]) continue;
+      const t = influence[i];
+      const acc = new Map();
+      for (const p of armPairs[i]) acc.set(p[0], (acc.get(p[0]) || 0) + p[1] * t);
+      for (const p of torsoPairs[i]) acc.set(p[0], (acc.get(p[0]) || 0) + p[1] * (1 - t));
+      const pairs = [...acc.entries()].map(([j, w]) => [j, w]).sort((a, b) => b[1] - a[1]).slice(0, 4);
+      writeWeights(i, pairs);
+    }
+    si.needsUpdate = true;
+    sw.needsUpdate = true;
+  }
+
   function addOccupationPieceMeshes(body, outfitId, pieces, tag) {
     for (const piece of pieces) {
       const layer = piece.layer == null ? 1 : piece.layer;
@@ -1028,6 +1292,7 @@ export function createMeridian3DViewer(opts) {
         mesh.frustumCulled = false;
         mesh.renderOrder = isBack ? (1 + Math.min(layer, 1)) : (3 + layer);
         mesh.userData = { outfitId, role: piece.role, isBack, source: tag };
+        repairOccupationSkinWeights(piece.geometry, body.skeleton);
         mesh.bind(body.skeleton, body.bindMatrix);
         mesh.position.copy(body.position);
         mesh.quaternion.copy(body.quaternion);
@@ -1086,6 +1351,7 @@ export function createMeridian3DViewer(opts) {
           // 內襯（BackSide）先畫於 renderOrder 1..2，正面外殼畫於 3..5，經絡線與穴位點在 8..19 保持最上層
           mesh.renderOrder = isBack ? (1 + Math.min(layer, 1)) : (3 + layer);
           mesh.userData = { outfitId: def.id, role: piece.role, isBack };
+          repairOccupationSkinWeights(piece.geometry, body.skeleton);
           mesh.bind(body.skeleton, body.bindMatrix);
           mesh.position.copy(body.position);
           mesh.quaternion.copy(body.quaternion);
@@ -1556,25 +1822,31 @@ export function createMeridian3DViewer(opts) {
       applyWorldDeltaToBone('upperarm_r', _tq1);
     }
 
-    if (legSpreadRad > 1e-4) {
-      _tq1.setFromAxisAngle(_axisZ, legSpreadRad);
+    // applyWorldDeltaToBone 以休息姿勢為基準覆寫骨頭，因此分腿與屈膝必須合成同一個旋轉，
+    // 否則後面的屈膝會把雙腿張開的旋轉蓋掉，分腿看起來和自然站姿一樣。
+    const spreadRad = legSpreadRad > 1e-4 ? legSpreadRad : 0;
+    const hipRad = kneeBendRad > 1e-4 ? kneeBendRad * 0.5 : 0;
+    if (spreadRad > 1e-4 || hipRad > 1e-4) {
+      _tq1.setFromAxisAngle(_axisZ, spreadRad);
+      _tq2.setFromAxisAngle(_axisX, hipRad);
+      _tq1.multiply(_tq2);
       applyWorldDeltaToBone('thigh_l', _tq1);
-      _tq1.setFromAxisAngle(_axisZ, -legSpreadRad);
+      _tq1.setFromAxisAngle(_axisZ, -spreadRad);
+      _tq2.setFromAxisAngle(_axisX, hipRad);
+      _tq1.multiply(_tq2);
       applyWorldDeltaToBone('thigh_r', _tq1);
+    }
 
-      const footComp = legSpreadRad * 0.72;
-      _tq1.setFromAxisAngle(_axisZ, legSpreadRad - footComp);
+    if (spreadRad > 1e-4 && kneeBendRad <= 1e-4) {
+      const footComp = spreadRad * 0.72;
+      _tq1.setFromAxisAngle(_axisZ, spreadRad - footComp);
       applyWorldDeltaToBone('foot_l', _tq1);
-      _tq1.setFromAxisAngle(_axisZ, -(legSpreadRad - footComp));
+      _tq1.setFromAxisAngle(_axisZ, -(spreadRad - footComp));
       applyWorldDeltaToBone('foot_r', _tq1);
     }
 
     if (kneeBendRad > 1e-4) {
       // 站姿屈膝：髖向前屈約一半、膝向後屈、踝背屈讓腳掌維持貼地，骨盆隨之下沉。
-      const hipRad = kneeBendRad * 0.5;
-      _tq1.setFromAxisAngle(_axisX, hipRad);
-      applyWorldDeltaToBone('thigh_l', _tq1);
-      applyWorldDeltaToBone('thigh_r', _tq1);
 
       _tq1.setFromAxisAngle(_axisX, -hipRad);
       applyWorldDeltaToBone('calf_l', _tq1);
